@@ -9,6 +9,7 @@ from asyncio import (
     gather,
     wait_for,
     sleep,
+    Semaphore,
 )
 from asyncio.subprocess import PIPE
 from os import path as ospath
@@ -260,6 +261,18 @@ async def get_streams(file):
         return None
 
 
+# take_ss used to fire every screenshot's ffmpeg process at once via gather(),
+# each independently decoding the same source - for a 3x3 grid that's 9
+# concurrent 4K decodes stacked on top of each other in memory. Capping it
+# here bounds the peak regardless of how big ss_nb is.
+_SS_CONCURRENCY = Semaphore(2)
+
+
+async def _bounded_ss_cmd_exec(cmd):
+    async with _SS_CONCURRENCY:
+        return await cmd_exec(cmd)
+
+
 async def take_ss(video_file, ss_nb) -> bool:
     duration = (await get_media_info(video_file))[0]
     if duration != 0:
@@ -284,6 +297,12 @@ async def take_ss(video_file, ss_nb) -> bool:
                 f"{cap_time}",
                 "-i",
                 video_file,
+                "-vf",
+                # Same reasoning as get_video_thumbnail: decode at full 4K res
+                # for every one of these and memory scales directly with both
+                # resolution and ss_nb at once. 480px keeps plenty of detail
+                # for a tiled grid while using a fraction of the memory/disk.
+                "scale=w='min(480,iw)':h=-2",
                 "-q:v",
                 "1",
                 "-frames:v",
@@ -293,7 +312,7 @@ async def take_ss(video_file, ss_nb) -> bool:
                 output,
             ]
             cap_time += interval
-            cmds.append(cmd_exec(cmd))
+            cmds.append(_bounded_ss_cmd_exec(cmd))
         try:
             resutls = await wait_for(gather(*cmds), timeout=60)
             if resutls[0][2] != 0:
@@ -372,7 +391,16 @@ async def get_video_thumbnail(video_file, duration):
         "-i",
         video_file,
         "-vf",
-        "thumbnail",
+        # Plain "thumbnail" has no frame-count argument, so ffmpeg defaults to
+        # buffering ~100 *fully decoded* frames to pick the sharpest one. At
+        # 4K that's roughly 100 x 12MB =~1.2GB just for this filter's internal
+        # buffer - almost certainly what's tripping Heroku's R14/R15 memory
+        # kill. Scaling down BEFORE the thumbnail filter runs (not after) means
+        # every one of those buffered frames is tiny instead of full-res, and
+        # capping the batch at 24 frames bounds it further regardless of
+        # source resolution. 320px matches what Telegram actually uses a
+        # thumbnail for anyway, so nothing is lost by not keeping it at 4K.
+        "scale=w='min(320,iw)':h=-2,thumbnail=24",
         "-q:v",
         "1",
         "-frames:v",
