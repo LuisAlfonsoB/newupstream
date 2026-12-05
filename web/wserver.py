@@ -463,8 +463,14 @@ async def cloud_indexer_proxy(path: str = "", request: Request = None):
         LOGGER.error(f"cloud_indexer proxy errored for {path!r}: {e}")
         raise HTTPException(status_code=502, detail="cloud_indexer is unreachable")
 
+    # Plain dict here would silently collapse repeated headers (e.g. two
+    # Set-Cookie headers) down to just the last one - pull those out separately
+    # and re-add every value below instead of losing them.
+    set_cookies = upstream.headers.getall("Set-Cookie", [])
     resp_headers = {
-        k: v for k, v in upstream.headers.items() if k.lower() not in _HOP_BY_HOP
+        k: v
+        for k, v in upstream.headers.items()
+        if k.lower() not in _HOP_BY_HOP and k.lower() != "set-cookie"
     }
     if upstream.status in (301, 302, 303, 307, 308) and "Location" in upstream.headers:
         resp_headers["Location"] = rewrite_location(upstream.headers["Location"], "")
@@ -476,12 +482,15 @@ async def cloud_indexer_proxy(path: str = "", request: Request = None):
         finally:
             await session.close()
 
-    return StreamingResponse(
+    response = StreamingResponse(
         body_iter(),
         status_code=upstream.status,
         headers=resp_headers,
         media_type=upstream.headers.get("Content-Type"),
     )
+    for cookie in set_cookies:
+        response.headers.append("set-cookie", cookie)
+    return response
 
 
 @app.exception_handler(Exception)
