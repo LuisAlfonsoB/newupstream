@@ -320,6 +320,10 @@ async def start_cloud_indexer():
             "API_ID": str(Config.TELEGRAM_API),
             "API_HASH": Config.TELEGRAM_HASH,
             "PORT": str(Config.CLOUD_INDEXER_PORT),
+            # loopback only: web/wserver.py's catch-all route (on the one public
+            # port) is the only thing that talks to this - see CLOUD_INDEXER_URL
+            # there. Not reachable directly from outside anymore.
+            "HOST": "127.0.0.1",
             "SESSION_STRING": session_string,
             "TGINDEX_USERNAME": Config.CLOUD_INDEXER_USERNAME,
             "PASSWORD": Config.CLOUD_INDEXER_PASSWORD,
@@ -342,7 +346,10 @@ async def start_cloud_indexer():
         return
 
     await create_subprocess_shell("python3 -m cloud_indexer", env=env)
-    LOGGER.info(f"cloud_indexer started on port {Config.CLOUD_INDEXER_PORT}")
+    LOGGER.info(
+        f"cloud_indexer started internally on 127.0.0.1:{Config.CLOUD_INDEXER_PORT} "
+        "(proxied publicly through the main web server port)"
+    )
 
 
 async def load_configurations():

@@ -659,14 +659,18 @@ help - All cmds with description
 ### 🗂 ***Cloud Indexer (merged from [cloudindexer/tg-index](.))***
 
 A browsable, searchable web index of a Telegram chat, with torrent-direct-streaming,
-rclone cloud-remote browsing/streaming, thumbnails, and restreaming — runs as its
-own process alongside the bot, on its own port.
+rclone cloud-remote browsing/streaming, thumbnails, and restreaming. It runs as its
+own process, but is served on the **same public port** as everything else — the
+existing web server (`web/wserver.py`) proxies it at `/` internally (streaming
+responses through properly, so video/torrent/rclone range-requests and the
+restream tab's live preview both still work), so there's nothing extra to open
+or expose; just visit your normal `BASE_URL`.
 
 <details>
     <summary><b>View Variables</b><sup><kbd>Click Here</kbd></sup></summary>
 
 - `CLOUD_INDEXER_ENABLED`: Turn the feature on. `Bool`
-- `CLOUD_INDEXER_PORT`: Port the indexer listens on. Defaults to `8095`. `Int`
+- `CLOUD_INDEXER_PORT`: Internal/loopback port the two processes use to talk to each other. Not reachable from outside directly - only through the proxy on `BASE_URL_PORT`. Defaults to `8095`. `Int`
 - `CLOUD_INDEXER_SESSION_STRING`: `TELEGRAM_API`/`TELEGRAM_HASH` are reused automatically, but **not** `USER_SESSION_STRING` - that's a Pyrofork session string, and cloud_indexer is built on Telethon, which uses a different, incompatible format. Generate a Telethon session for the same account with `cloud_indexer/generate_session_string.py`, or leave this blank and sign in once from the indexer's own web UI (phone number + code) - it's saved to disk and reused after that. `Str`
 - `CLOUD_INDEXER_USERNAME` / `CLOUD_INDEXER_PASSWORD` / `CLOUD_INDEXER_SECRET_KEY`: Login for the indexer's own site. Leave all blank to sign in with a phone number from the web UI instead, or to leave it open. `SECRET_KEY` must be exactly 32 characters if the other two are set. `Str`
 - `CLOUD_INDEXER_RESULTS_PER_PAGE`: Search results per page. Defaults to `20`. `Int`
@@ -674,8 +678,9 @@ own process alongside the bot, on its own port.
 - `CLOUD_INDEXER_INDEX_SETTINGS`: JSON string controlling which chats are indexed, e.g. `{"index_all": true, "index_private": false, "include_chats": []}`. `Str`
 - `CLOUD_INDEXER_GIST_URL` / `CLOUD_INDEXER_RCLONE_CONFIG_URL`: Optional gists to preload a saved index layout / `rclone.conf` on first boot. `Str`
 
-Once running, open `http://<host>:<CLOUD_INDEXER_PORT>` (e.g. `http://localhost:8095`).
-With `network_mode: host` in `docker-compose.yml` no extra port mapping is needed.
+Once running, it's just part of your normal `BASE_URL` (e.g. `http://localhost`,
+or whatever port the main web server already uses) - no separate port to open.
+The old WZML-X landing page at `/` has been dropped in favor of this.
 
 > **Note:** You're responsible for only indexing/streaming content you have the
 > rights to share — this is a generic self-hosted indexer, not a content source.

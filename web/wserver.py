@@ -11,17 +11,26 @@ from logging import INFO, WARNING, FileHandler, StreamHandler, basicConfig, getL
 from aioaria2 import Aria2HttpClient
 from aiohttp.client_exceptions import ClientError
 from aioqbt.client import create_client
-from fastapi import FastAPI, Request, HTTPException
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi import FastAPI, Request, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 from sabnzbdapi import SabnzbdClient
 from aioaria2 import Aria2HttpClient
 from aioqbt.client import create_client
 from aiohttp.client_exceptions import ClientError
 from aioqbt.exc import AQError
+from asyncio import gather
 
 from web.nodes import extract_file_ids, make_tree
-from aiohttp import ClientSession
+from aiohttp import ClientSession, WSMsgType
+from bot.core.config_manager import Config
+
+# wserver.py runs as its own gunicorn process, separate from the bot process, so
+# Config here starts out as bare class defaults. load_env() (not load_config() -
+# this file doesn't need a config.py import, just whatever's already in this
+# process's environment, which Heroku Config Vars / Docker ENV / the bot's own
+# env all populate the same way) picks up a non-default CLOUD_INDEXER_PORT.
+Config.load_env()
 
 getLogger("httpx").setLevel(WARNING)
 getLogger("aiohttp").setLevel(WARNING)
@@ -37,6 +46,14 @@ SERVICES = {
     "nzb": {"url": "http://localhost:8070/"},
     "qbit": {"url": "http://localhost:8090", "password": "wzmlx"},
 }
+
+# cloud_indexer binds to loopback only (see bot/core/startup.py) and is reached
+# exclusively through the catch-all proxy below, so everything lives on one
+# public port. Its templates hardcode root-absolute links (href="/...", not
+# relative), so it has to own "/" itself rather than sit under a path prefix -
+# the old WZML-X landing page has been dropped in favor of cloud_indexer owning
+# the site root outright.
+CLOUD_INDEXER_URL = f"http://127.0.0.1:{Config.CLOUD_INDEXER_PORT}"
 
 
 @asynccontextmanager
@@ -254,9 +271,8 @@ async def set_aria2(gid, selected_files):
         LOGGER.info(f"Verification Failed! Report! Gid: {gid}")
 
 
-@app.get("/", response_class=HTMLResponse)
-async def homepage(request: Request):
-    return templates.TemplateResponse(request, "landing.html")
+
+
 
 
 def rewrite_location(location: str, proxy_prefix: str) -> str:
@@ -334,6 +350,132 @@ async def qbittorrent_proxy(path: str = "", request: Request = None):
     if "pass" in request.query_params:
         response.set_cookie("qbit_pass", password)
     return response
+
+
+_HOP_BY_HOP = {
+    "connection",
+    "keep-alive",
+    "proxy-authenticate",
+    "proxy-authorization",
+    "te",
+    "trailers",
+    "upgrade",
+    "host",
+}
+
+
+@app.websocket("/restream/browser/ws")
+async def restream_browser_ws_proxy(client_ws: WebSocket):
+    """Bridges the live headless-browser preview used by the Restream tab.
+
+    This can't go through the HTTP catch-all below - it's a raw WebSocket
+    upgrade in cloud_indexer, which needs its own two-way frame relay.
+    """
+    await client_ws.accept()
+    headers = {
+        k: v
+        for k, v in client_ws.headers.items()
+        if k.lower() not in _HOP_BY_HOP
+        and not k.lower().startswith("sec-websocket")
+    }
+    try:
+        async with ClientSession() as session:
+            async with session.ws_connect(
+                f"{CLOUD_INDEXER_URL}/restream/browser/ws",
+                headers=headers,
+                params=dict(client_ws.query_params),
+                heartbeat=20,
+                max_msg_size=256 * 1024,
+            ) as upstream_ws:
+
+                async def client_to_upstream():
+                    try:
+                        while True:
+                            msg = await client_ws.receive()
+                            if msg["type"] == "websocket.disconnect":
+                                break
+                            if (text := msg.get("text")) is not None:
+                                await upstream_ws.send_str(text)
+                            elif (data := msg.get("bytes")) is not None:
+                                await upstream_ws.send_bytes(data)
+                    except WebSocketDisconnect:
+                        pass
+                    finally:
+                        await upstream_ws.close()
+
+                async def upstream_to_client():
+                    async for msg in upstream_ws:
+                        if msg.type == WSMsgType.TEXT:
+                            await client_ws.send_text(msg.data)
+                        elif msg.type == WSMsgType.BINARY:
+                            await client_ws.send_bytes(msg.data)
+                        elif msg.type in (
+                            WSMsgType.CLOSE,
+                            WSMsgType.CLOSED,
+                            WSMsgType.ERROR,
+                        ):
+                            break
+
+                await gather(client_to_upstream(), upstream_to_client())
+    except Exception as e:
+        LOGGER.error(f"restream browser-ws proxy errored: {e}")
+    finally:
+        try:
+            await client_ws.close()
+        except Exception:
+            pass
+
+
+@app.api_route(
+    "/{path:path}",
+    methods=["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"],
+)
+async def cloud_indexer_proxy(path: str = "", request: Request = None):
+    """Catch-all: anything not matched by a route above belongs to cloud_indexer.
+
+    Streams the response through instead of buffering it, and passes Range/
+    Content-Range/Content-Length untouched - the torrent/rclone streaming and
+    restream features depend on real byte-range semantics, so this can't just
+    reuse protected_proxy()'s buffer-the-whole-body approach above.
+    """
+    url = f"{CLOUD_INDEXER_URL}/{path}" if path else CLOUD_INDEXER_URL
+    headers = {k: v for k, v in request.headers.items() if k.lower() not in _HOP_BY_HOP}
+    body = await request.body()
+
+    session = ClientSession(auto_decompress=False)
+    try:
+        upstream = await session.request(
+            request.method,
+            url,
+            headers=headers,
+            params=dict(request.query_params),
+            data=body or None,
+            allow_redirects=False,
+        )
+    except Exception as e:
+        await session.close()
+        LOGGER.error(f"cloud_indexer proxy errored for {path!r}: {e}")
+        raise HTTPException(status_code=502, detail="cloud_indexer is unreachable")
+
+    resp_headers = {
+        k: v for k, v in upstream.headers.items() if k.lower() not in _HOP_BY_HOP
+    }
+    if upstream.status in (301, 302, 303, 307, 308) and "Location" in upstream.headers:
+        resp_headers["Location"] = rewrite_location(upstream.headers["Location"], "")
+
+    async def body_iter():
+        try:
+            async for chunk in upstream.content.iter_chunked(64 * 1024):
+                yield chunk
+        finally:
+            await session.close()
+
+    return StreamingResponse(
+        body_iter(),
+        status_code=upstream.status,
+        headers=resp_headers,
+        media_type=upstream.headers.get("Content-Type"),
+    )
 
 
 @app.exception_handler(Exception)

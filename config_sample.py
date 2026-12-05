@@ -191,8 +191,11 @@ RSS_SIZE_LIMIT = 0
 # Torrent Search
 SEARCH_API_LINK = ""
 # --- Cloud Indexer (merged from the cloudindexer/tg-index project) ---
-# Serves a browsable/searchable web index (with torrent & cloud-remote streaming)
-# at http://<host>:CLOUD_INDEXER_PORT once the bot is running.
+# Serves a browsable/searchable web index (with torrent & cloud-remote streaming).
+# It lives on the SAME public port as everything else (BASE_URL_PORT / the web
+# server) - web/wserver.py proxies it on "/" internally, so just open your
+# normal BASE_URL. CLOUD_INDEXER_PORT below is now purely an internal/loopback
+# port the two processes use to talk to each other, never exposed directly.
 CLOUD_INDEXER_ENABLED = False
 CLOUD_INDEXER_PORT = 8095
 # TELEGRAM_API/TELEGRAM_HASH (the app credentials) are reused automatically - those
