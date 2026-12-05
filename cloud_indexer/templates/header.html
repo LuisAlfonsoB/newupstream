@@ -1,0 +1,152 @@
+<!doctype html>
+<html class="light" lang="en">
+
+<head>
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+	<link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.1.4/dist/tailwind-dark.min.css" rel="stylesheet">
+	<script src="https://cdn.fluidplayer.com/v3/current/fluidplayer.min.js">
+
+	</script>
+	<script>
+		if (localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+    document.documentElement.className = 'dark';
+    } else {
+      document.documentElement.className = 'light';
+      }
+	</script>
+	<style>
+		@import url('https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,100;0,300;0,400;0,500;0,700;0,900;1,100;1,300;1,400;1,500;1,700;1,900&display=swap');
+		* {
+			font-family: 'Roboto', sans-serif;
+		}
+		:root {
+			--bg: #f4f6fb; --surface: #ffffff; --surface-2: #eef1f8; --text: #1f2937; --muted: #6b7280;
+			--accent: #4f6ef7; --border: #e3e7f0; --radius: 14px;
+			--shadow: 0 1px 2px rgba(16,24,40,.06), 0 4px 14px rgba(16,24,40,.06);
+			--shadow-hover: 0 6px 24px rgba(16,24,40,.14);
+		}
+		html.dark {
+			--bg: #12141a; --surface: #1c1f29; --surface-2: #262a36; --text: #e8eaf0; --muted: #9aa3b5;
+			--accent: #8aa0ff; --border: #2d3240;
+			--shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 14px rgba(0,0,0,.35);
+			--shadow-hover: 0 8px 26px rgba(0,0,0,.55);
+		}
+		body.ui-body { background: var(--bg); color: var(--text); line-height: 1.5; -webkit-font-smoothing: antialiased; }
+		.ui-header { background: linear-gradient(135deg, #4f6ef7, #7c5cf6); color: #fff; padding: .75rem 1rem; margin-bottom: 1rem; box-shadow: 0 2px 12px rgba(79,110,247,.35); }
+		html.dark .ui-header { background: linear-gradient(135deg, #232838, #2d2a4a); box-shadow: 0 2px 12px rgba(0,0,0,.5); }
+		.ui-header a#title-a { color: #fff; text-decoration: none; }
+		.ui-footer { margin: 2.5rem 0 1.25rem; text-align: center; font-size: .85rem; color: var(--muted); }
+		.ui-footer a { color: inherit; text-decoration: none; } .ui-footer a:hover { text-decoration: underline; }
+
+		.ui-btn { display: inline-flex; align-items: center; gap: .4rem; padding: .45rem .9rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: .875rem; font-weight: 500; cursor: pointer; text-decoration: none; transition: background .15s, transform .05s; }
+		.ui-btn:hover { background: var(--surface-2); } .ui-btn:active { transform: translateY(1px); }
+		.ui-btn-primary { background: var(--accent); color: #fff; border-color: transparent; }
+		.ui-btn-primary:hover { background: var(--accent); filter: brightness(1.1); }
+		html.dark .ui-btn-primary { color: #10131c; }
+		.ui-input, .ui-select { padding: .4rem .7rem; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: .875rem; }
+		.ui-input:focus, .ui-select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+		.ui-link { color: var(--accent); text-decoration: none; font-size: .85rem; } .ui-link:hover { text-decoration: underline; }
+
+		/* Segmented control (columns per row) */
+		.ui-seg { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); }
+		.ui-seg-label { display: inline-flex; align-items: center; gap: .35rem; padding: 0 .6rem 0 .55rem; color: var(--muted); font-size: .8rem; font-weight: 500; }
+		.ui-seg button { min-width: 2rem; height: 2rem; padding: 0 .65rem; border: 0; border-radius: 999px; background: transparent; color: var(--text); font-size: .85rem; font-weight: 500; cursor: pointer; transition: background .15s, color .15s; }
+		.ui-seg button:hover { background: var(--surface); }
+		.ui-seg button.is-active { background: var(--accent); color: #fff; box-shadow: 0 1px 4px rgba(79,110,247,.45); }
+		html.dark .ui-seg button.is-active { color: #10131c; }
+
+		/* Toggle switch */
+		.ui-switch { display: inline-flex; align-items: center; gap: .5rem; cursor: pointer; user-select: none; font-size: .85rem; }
+		.ui-switch input { appearance: none; -webkit-appearance: none; flex: none; margin: 0; width: 2.2rem; height: 1.25rem; border-radius: 999px; background: var(--border); position: relative; cursor: pointer; transition: background .15s; }
+		.ui-switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: calc(1.25rem - 4px); height: calc(1.25rem - 4px); border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: transform .15s; }
+		.ui-switch input:checked { background: var(--accent); }
+		.ui-switch input:checked::after { transform: translateX(.95rem); }
+
+		/* Panels, toolbar, search */
+		.ui-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: 0 0 .75rem; }
+		.ui-toolbar .grow { flex: 1 1 auto; }
+		.ui-muted { color: var(--muted); font-size: .85rem; }
+		.ui-panel { margin: 0 0 1rem; padding: 1rem; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow); }
+		.ui-panel[hidden] { display: none; }
+		.ui-field { display: flex; flex-direction: column; gap: .25rem; font-size: .7rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+		.ui-field-row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-end; }
+		.ui-field-row + .ui-field-row { margin-top: .75rem; padding-top: .75rem; border-top: 1px dashed var(--border); }
+		.ui-hero { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; padding: .25rem 1rem 1rem; }
+		.ui-hero-title { display: flex; align-items: center; gap: .75rem; font-size: 1.5rem; font-weight: 700; color: var(--accent); text-decoration: none; }
+		.ui-hero-title img { width: 3.5rem; height: 3.5rem; border-radius: 50%; object-fit: cover; background: var(--surface-2); }
+		.ui-search { display: flex; align-items: center; min-width: min(22rem, 100%); padding: .25rem .25rem .25rem 1.1rem; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow); }
+		.ui-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-size: .95rem; padding: .4rem 0; }
+		.ui-search button { width: 2.5rem; height: 2.5rem; border: 0; border-radius: 50%; background: var(--accent); color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+		html.dark .ui-search button { color: #10131c; }
+		.ui-pager { display: flex; justify-content: center; align-items: center; gap: .5rem; margin: 1.5rem 0; }
+
+		/* Cards and grid */
+		.ui-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+		.ui-grid[data-cols] { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
+		@media (max-width: 640px) { .ui-grid[data-cols] { grid-template-columns: repeat(var(--cols-sm, 2), minmax(0, 1fr)); } }
+		.ui-card { position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); transition: transform .15s, box-shadow .15s; }
+		.ui-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-hover); }
+		.ui-thumb { position: relative; display: block; aspect-ratio: 16 / 9; background: var(--surface-2); overflow: hidden; }
+		.ui-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+		.ui-badge { position: absolute; right: .4rem; bottom: .4rem; padding: .05rem .4rem; border-radius: 6px; background: rgba(0,0,0,.72); color: #fff; font-size: .72rem; font-weight: 500; }
+		.ui-card-body { flex: 1; padding: .65rem .8rem .25rem; text-align: left; }
+		.ui-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: .875rem; font-weight: 500; line-height: 1.35; word-break: break-word; color: inherit; text-decoration: none; }
+		.ui-meta { margin-top: .3rem; font-size: .75rem; color: var(--muted); }
+		.ui-text-card .ui-card-body { padding-top: .9rem; word-break: break-word; font-size: .875rem; }
+		.ui-card-foot { display: flex; align-items: center; justify-content: space-between; padding: .35rem .5rem .5rem .8rem; }
+		.ui-id { font-size: .7rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+		.ui-actions { display: inline-flex; gap: 2px; }
+		.ui-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; transition: background .15s, color .15s; }
+		.ui-icon-btn:hover { background: var(--surface-2); color: var(--accent); }
+		.ui-icon-btn svg { width: 1.25rem; height: 1.25rem; }
+
+		/* Top tabs: Telegram | Rclone */
+		.ui-tabs { display: flex; gap: .35rem; max-width: 80rem; margin: -.25rem auto 1rem; padding: 0 .75rem; }
+		.ui-tab { display: inline-flex; align-items: center; gap: .4rem; padding: .45rem 1.1rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: .9rem; font-weight: 500; text-decoration: none; transition: background .15s; }
+		.ui-tab:hover { background: var(--surface-2); }
+		.ui-tab.is-active { background: var(--accent); color: #fff; border-color: transparent; box-shadow: 0 1px 4px rgba(79,110,247,.45); }
+		html.dark .ui-tab.is-active { color: #10131c; }
+		#my-video-wrapper { border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); }
+	</style>
+
+	<title>
+		{% if title %} {{title}} {% else %} Telegram Index {% endif %}
+	</title>
+
+</head>
+
+<body class="ui-body">
+
+	<header class="ui-header w-full">
+		<div class="flex mx-auto justify-between items-center max-w-screen-xl">
+			<a href="/" id="title-a" class="text-left font-bold text-xl lg:text-2xl xl:text-3xl"> Telegram index </a>
+			<div class="space-x-1">
+			{% if not hide_settings %}
+				<a href="/settings" title="Settings" class="inline-flex items-center justify-center h-8 w-8 rounded-full bg-white text-black align-middle">&#9881;</a>
+			{% endif %}
+				<button onclick="toggleTheme()" title="Toggle dark mode" aria-label="Toggle dark mode" class="inline-flex items-center justify-center h-8 w-8 rounded-full bg-white text-black align-middle">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+			{% if authenticated %}
+			{% if active_tab not in ('rclone', 'restream') %}
+			<form action="/telegram/signout" method="POST" class="inline" onsubmit="return confirm('Sign out of Telegram? This ends this session on Telegram too.');">
+				<button type="submit" title="Sign out of Telegram" class="rounded-full bg-white text-black text-sm font-semibold px-3 h-8 align-middle">Telegram logout</button>
+			</form>
+			{% endif %}
+      <a href="/logout" title="Log out of the site" aria-label="Log out of the site" class="inline-flex items-center justify-center h-8 w-8 rounded-full bg-white text-black align-middle">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+      </a>
+      {% else %} {% endif %}
+      </div>
+		</div>
+
+	</header>
+	{% if not hide_settings %}
+	<nav class="ui-tabs" aria-label="Sections">
+		<a href="/" class="ui-tab {% if active_tab not in ('rclone', 'restream') %}is-active{% endif %}">Telegram index</a>
+		<a href="/rclone" class="ui-tab {% if active_tab == 'rclone' %}is-active{% endif %}">Rclone index</a>
+		<a href="/restream" class="ui-tab {% if active_tab == 'restream' %}is-active{% endif %}">Restream</a>
+	</nav>
+	{% endif %}
+	<div class="m-auto w-full min-h-screen max-w-screen-xl">

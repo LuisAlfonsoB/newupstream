@@ -1,0 +1,204 @@
+{% include 'header.html' %}
+
+{% set input = "w-full px-2 py-1 border rounded text-black" %}
+{% set card = "mx-2 my-4 p-4 border rounded border-gray-400 dark:border-gray-600" %}
+{% set btn = "px-3 py-1 rounded text-white bg-green-500 hover:bg-green-600" %}
+
+<div class="mx-auto max-w-3xl">
+
+    <div class="mx-2 mt-2 flex justify-between items-center">
+        <h1 class="text-2xl font-bold text-green-400">Settings</h1>
+        <a href="/" class="underline text-blue-500 dark:text-yellow-400">&larr; Back to index</a>
+    </div>
+
+    {% if message %}
+    <div class="mx-2 mt-3 p-2 rounded border border-l-4 {% if message_kind == 'error' %}border-red-500 text-red-500{% else %}border-green-500 text-green-600 dark:text-green-400{% endif %}">
+        {{ message }}
+    </div>
+    {% endif %}
+    {% for w in warnings %}
+    <div class="mx-2 mt-3 p-2 rounded border border-l-4 border-yellow-500 text-yellow-700 dark:text-yellow-400">{{ w }}</div>
+    {% endfor %}
+    {% if persist_error %}
+    <div class="mx-2 mt-3 p-2 rounded border border-l-4 border-yellow-500 text-yellow-700 dark:text-yellow-400">
+        Changes are active but could not be saved to disk ({{ persist_error }}), so they will be lost on restart.
+        Keep your config in a gist and set <code>GIST_URL</code>, or point <code>CONFIG_FILE</code> at a writable path.
+    </div>
+    {% endif %}
+
+    <!-- ------------------------------------------------------------- account -->
+    <section class="{{ card }}">
+        <h2 class="text-xl font-bold mb-1">Telegram account</h2>
+        {% if account.ready %}
+        <p class="mb-2">Signed in as <strong>{{ account.label }}</strong>.</p>
+        <div class="flex flex-wrap gap-2">
+            {% if can_manage_account %}
+            <form action="/telegram/refresh" method="POST">
+                <button type="submit" class="{{ btn }}" title="Pick up chats you joined recently">Refresh chats</button>
+            </form>
+            {% endif %}
+            <a href="/telegram" class="px-3 py-1 rounded border border-gray-400">Account</a>
+        </div>
+        {% else %}
+        <p class="mb-2">Not signed in.</p>
+        <a href="/telegram" class="{{ btn }} inline-block">Sign in to Telegram</a>
+        {% endif %}
+    </section>
+
+    <!-- ---------------------------------------------------------------- gist -->
+    <section class="{{ card }}">
+        <h2 class="text-xl font-bold mb-1">Load from a GitHub Gist</h2>
+        <p class="text-sm mb-3 opacity-80">
+            Paste the link to a gist containing a <code>tgindex.json</code> file. Loading it replaces
+            the current layout and source list.
+            Secret gists can be read by anyone who has the link, so don't put credentials in it.
+        </p>
+        <form action="/settings/gist" method="POST" class="flex gap-2">
+            <input name="gist" type="text" value="{{ gist_url }}" placeholder="https://gist.github.com/user/..." required
+                class="flex-1 min-w-0 px-2 py-1 border rounded text-black">
+            <button type="submit" class="{{ btn }}">Fetch</button>
+        </form>
+        {% if origin == 'gist' %}
+        <p class="text-sm mt-2 opacity-80">Current config was loaded from <code>{{ gist_file }}</code> in this gist.</p>
+        {% elif origin == 'manual' and gist_url %}
+        <p class="text-sm mt-2 opacity-80">Current config was edited by hand after loading this gist.</p>
+        {% endif %}
+    </section>
+
+    <!-- --------------------------------------------------------- manual edit -->
+    <form action="/settings/save" method="POST">
+
+        <section class="{{ card }}">
+            <h2 class="text-xl font-bold mb-3">Layout</h2>
+            <div class="grid grid-cols-2 gap-3">
+                <label class="block">
+                    <span class="text-sm">Columns (1&ndash;12)</span>
+                    <input type="number" name="columns" min="1" max="12" value="{{ layout.columns }}" class="{{ input }}">
+                </label>
+                <label class="block">
+                    <span class="text-sm">Rows per page (0 = all on one page)</span>
+                    <input type="number" name="rows" min="0" max="100" value="{{ layout.rows }}" class="{{ input }}">
+                </label>
+                <label class="block col-span-2">
+                    <span class="text-sm">Page heading</span>
+                    <input type="text" name="title" maxlength="80" value="{{ layout.title }}" class="{{ input }}">
+                </label>
+                <label class="block col-span-2">
+                    <span class="text-sm">Show sources as</span>
+                    <select name="view" class="{{ input }}">
+                        <option value="grid" {% if layout.view == 'grid' %}selected{% endif %}>Thumbnails (grid)</option>
+                        <option value="list" {% if layout.view == 'list' %}selected{% endif %}>List</option>
+                    </select>
+                </label>
+                <label class="col-span-2 flex items-center gap-2">
+                    <input type="checkbox" name="show_logos" {% if layout.show_logos %}checked{% endif %}>
+                    <span>Show logos</span>
+                </label>
+            </div>
+            <p class="text-sm mt-2 opacity-80">On narrow screens fewer columns are shown automatically.</p>
+        </section>
+
+        <section class="{{ card }}">
+            <h2 class="text-xl font-bold mb-1">Sources</h2>
+            <p class="text-sm mb-3 opacity-80">
+                Tick the sources to show and use the arrows to reorder them. A custom name is optional.
+                Unticked sources are hidden from the index and their pages return &ldquo;not found&rdquo;.
+            </p>
+            {% if rows %}
+            <div class="flex gap-2 mb-3">
+                <input id="filter" type="search" placeholder="Search chats" oninput="filterRows()" class="flex-1 min-w-0 px-2 py-1 border rounded text-black">
+                <button type="button" onclick="tickVisible(true)" class="px-2 py-1 rounded border border-gray-400 text-sm">Tick shown</button>
+                <button type="button" onclick="tickVisible(false)" class="px-2 py-1 rounded border border-gray-400 text-sm">Clear shown</button>
+            </div>
+            <ul id="rows" class="space-y-2">
+                {% for r in rows %}
+                <li class="flex flex-wrap items-center gap-2 p-2 border rounded border-gray-300 dark:border-gray-600">
+                    <input type="hidden" name="src" value="{{ r.alias }}">
+                    <input type="checkbox" name="en_{{ r.alias }}" id="en_{{ r.alias }}" class="h-5 w-5 flex-none" {% if r.enabled %}checked{% endif %}>
+                    <label for="en_{{ r.alias }}" class="flex-1 min-w-0 cursor-pointer">
+                        <span class="block font-medium truncate">{{ r.original_title }}</span>
+                        <span class="block text-xs opacity-70">id {{ r.chat_id }}</span>
+                    </label>
+                    <input type="text" name="title_{{ r.alias }}" maxlength="100" value="{{ r.custom_title or '' }}"
+                        placeholder="Custom name" class="w-1/4 min-w-0 px-2 py-1 border rounded text-black">
+                    <span class="flex-none flex gap-1">
+                        <button type="button" onclick="moveEdge(this, true)" title="First" class="h-8 w-8 rounded border border-gray-400">&#8648;</button>
+                        <button type="button" onclick="moveRow(this, -1)" title="Move up" class="h-8 w-8 rounded border border-gray-400">&uarr;</button>
+                        <button type="button" onclick="moveRow(this, 1)" title="Move down" class="h-8 w-8 rounded border border-gray-400">&darr;</button>
+                        <button type="button" onclick="moveEdge(this, false)" title="Last" class="h-8 w-8 rounded border border-gray-400">&#8650;</button>
+                        <button type="button" onclick="removeRow(this)" title="Remove from the index (nothing is deleted in Telegram)" class="h-8 w-8 rounded border border-red-400 text-red-500">&times;</button>
+                    </span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p>No chats to choose from yet.{% if not account.ready %} <a href="/telegram" class="underline text-blue-500 dark:text-yellow-400">Sign in to Telegram</a> first.{% endif %}</p>
+            {% endif %}
+        </section>
+
+        <div class="mx-2 my-4">
+            <button type="submit" class="{{ btn }}">Save changes</button>
+        </div>
+    </form>
+
+    <!-- -------------------------------------------------------------- export -->
+    <section class="{{ card }}">
+        <h2 class="text-xl font-bold mb-1">Export</h2>
+        <p class="text-sm mb-2 opacity-80">
+            Save this as <code>tgindex.json</code> in a gist to reuse it elsewhere.
+            The <code>name</code> fields are only reminders and are ignored on import; add a
+            <code>title</code> to a source to rename it.
+        </p>
+        <textarea id="json" readonly rows="10" class="w-full px-2 py-1 border rounded text-black font-mono text-xs">{{ json_text }}</textarea>
+        <button type="button" onclick="copyJson(this)" class="mt-2 {{ btn }}">Copy</button>
+    </section>
+
+    <section class="{{ card }}">
+        <h2 class="text-xl font-bold mb-1">Reset</h2>
+        <p class="text-sm mb-2 opacity-80">Show every allowed source in its default order with the default layout.</p>
+        <form action="/settings/reset" method="POST" onsubmit="return confirm('Reset to the default layout and sources?');">
+            <button type="submit" class="px-3 py-1 rounded text-white bg-red-500 hover:bg-red-600">Reset to defaults</button>
+        </form>
+    </section>
+</div>
+
+<script>
+    function moveRow(btn, dir) {
+        var li = btn.closest('li');
+        var sibling = dir < 0 ? li.previousElementSibling : li.nextElementSibling;
+        if (!sibling) return;
+        if (dir < 0) li.parentNode.insertBefore(li, sibling);
+        else li.parentNode.insertBefore(sibling, li);
+    }
+    function moveEdge(btn, top) {
+        var li = btn.closest('li'), ul = li.parentNode;
+        if (top) ul.insertBefore(li, ul.firstElementChild); else ul.appendChild(li);
+    }
+    function removeRow(btn) {
+        var li = btn.closest('li');
+        li.querySelector('input[type=checkbox]').checked = false;
+        li.parentNode.appendChild(li);
+    }
+    function filterRows() {
+        var q = document.getElementById('filter').value.toLowerCase();
+        document.querySelectorAll('#rows > li').forEach(function (li) {
+            li.style.display = li.textContent.toLowerCase().indexOf(q) === -1 ? 'none' : '';
+        });
+    }
+    function tickVisible(on) {
+        document.querySelectorAll('#rows > li').forEach(function (li) {
+            if (li.style.display !== 'none') li.querySelector('input[type=checkbox]').checked = on;
+        });
+    }
+    function copyJson(btn) {
+        var box = document.getElementById('json');
+        var done = function () { btn.textContent = 'Copied!'; setTimeout(function () { btn.textContent = 'Copy'; }, 1500); };
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(box.value).then(done);
+        } else {
+            box.select(); document.execCommand('copy'); done();
+        }
+    }
+</script>
+
+{% include 'footer.html' %}

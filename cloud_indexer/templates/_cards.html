@@ -1,0 +1,52 @@
+{# Card grid used by the index and search pages: {{ cards(items, blocked, auth) }} #}
+{% macro cards(items, blocked, auth) %}
+{% for item in items %}
+<div tabindex="-1" title="{% if item.media %}{{item.mime_type}} | {{item.human_size}}{% else %}Text message{% endif %}"
+    data-idx="{{loop.index0}}" data-alias="{{item.alias}}" data-id="{{item.file_id}}" data-kind="{{item.kind}}"
+    data-visual="{% if item.media %}1{% else %}0{% endif %}" data-size="{{item.size or 0}}" data-duration="{{item.duration or 0}}" data-date="{{item.date or 0}}"
+    {% if item.media %}data-name="{{item.filename}}" data-stream="{{item.stream}}" data-page="{{item.url}}" data-title="{{item.insight}}"{% endif %}
+    {% if item.media and item.is_image %} data-img="1" data-thumb="{{item.thumbnail}}" data-full="{% if blocked %}{{item.thumbnail}}{% else %}/{{item.download}}{% endif %}"{% if not blocked %} data-dl="/{{item.download}}"{% endif %}{% endif %}
+    class="item-card ui-card{% if not item.media %} ui-text-card{% endif %}">
+
+    {% if item.media %}
+        <button type="button" class="ui-check" tabindex="-1" aria-label="Select">&#10003;</button>
+        <a href="{{item.url}}" class="ui-thumb{% if item.is_image %} is-image{% endif %}"{% if item.is_image %} data-lightbox{% if item.width and item.height %} style="--ar: {{item.width}} / {{item.height}}"{% endif %}{% endif %}>
+            <img src="{{item.thumbnail}}" loading="lazy" alt="" onerror="this.style.display='none'">
+            {% if item.duration_text %}<span class="ui-badge">{{item.duration_text}}</span>{% endif %}
+        </a>
+        <div class="ui-card-body">
+            <a href="{{item.url}}" class="ui-title" title="{{item.insight}}">{{item.insight}}</a>
+            {% if item.info %}<div class="ui-meta">{{item.info}}</div>{% endif %}
+        </div>
+    {% else %}
+        <div class="ui-card-body"><a href="{{item.url}}" class="ui-title" style="-webkit-line-clamp:6">{{item.insight}}</a></div>
+    {% endif %}
+
+    <div class="ui-card-foot">
+        <span class="ui-id">#{{item.file_id}}</span>
+        <span class="ui-actions">
+        {% if item.media and not blocked %}
+            <a title="Download" href="/{{item.download}}" class="ui-icon-btn">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13l-3 3m0 0l-3-3m3 3V8m0 13a9 9 0 110-18 9 9 0 010 18z" />
+                </svg>
+            </a>
+            {% if 'video' in item.mime_type %}
+                <a title="Play (direct link)" href="/{{item.download}}" class="ui-icon-btn">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                </a>
+                <button type="button" title="Download playlist (.m3u)" onclick="singleItemPlaylist('{{item.download}}','{{item.filename}}', '{{auth}}');" class="ui-icon-btn">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4h13M3 8h9m-9 4h9m5-4v12m0 0l-4-4m4 4l4-4" />
+                    </svg>
+                </button>
+            {% endif %}
+        {% endif %}
+        </span>
+    </div>
+</div>
+{% endfor %}
+{% endmacro %}

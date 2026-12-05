@@ -1,0 +1,75 @@
+<style>
+    .ui-grid { align-items: start; }
+    /* Show pictures and video previews whole: no cropping */
+    .ui-thumb { background: #0b0d12; }
+    .ui-thumb img { object-fit: contain; }
+    .ui-thumb.is-image { aspect-ratio: var(--ar, 4 / 3); max-height: 480px; min-height: 90px; background: var(--surface-2); cursor: zoom-in; }
+
+    /* Keyboard focus and selection */
+    .item-card { outline: none; }
+    .item-card.is-kb { box-shadow: 0 0 0 3px var(--accent), var(--shadow-hover); }
+    .item-card.is-selected { box-shadow: 0 0 0 3px #22c55e, var(--shadow); }
+    .ui-check { display: none; position: absolute; top: .5rem; left: .5rem; z-index: 4; width: 1.75rem; height: 1.75rem; border-radius: 50%; border: 2px solid #fff; background: rgba(0,0,0,.45); color: transparent; font-size: 1rem; line-height: 1; cursor: pointer; }
+    body.select-mode .ui-check { display: inline-flex; align-items: center; justify-content: center; }
+    .item-card.is-selected .ui-check { background: #22c55e; border-color: #22c55e; color: #fff; }
+    body.select-mode .item-card { cursor: pointer; }
+
+    .sel-bar { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 900; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem; max-width: calc(100vw - 1.5rem); padding: .6rem .8rem; border-radius: 18px; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-hover); }
+    .sel-bar[hidden] { display: none; }
+    .sel-bar .ui-btn { padding: .35rem .8rem; }
+    .toast { position: fixed; left: 50%; bottom: 5.5rem; transform: translateX(-50%); z-index: 1100; padding: .5rem 1rem; border-radius: 999px; background: #111827; color: #fff; font-size: .85rem; box-shadow: var(--shadow-hover); }
+    .toast[hidden] { display: none; }
+    #scroll-sentinel { text-align: center; padding: 1.5rem 0; }
+
+    /* Image viewer */
+    .lb { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: rgba(8, 10, 15, .95); color: #fff; }
+    .lb[hidden] { display: none; }
+    .lb-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .6rem .9rem; font-size: .9rem; }
+    .lb-title { flex: 1; min-width: 6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .85; }
+    .lb-count { font-variant-numeric: tabular-nums; opacity: .7; }
+    .lb-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 2.25rem; height: 2.25rem; padding: 0 .7rem; border: 0; border-radius: 999px; background: rgba(255,255,255,.12); color: #fff; font-size: .85rem; text-decoration: none; cursor: pointer; }
+    .lb-btn:hover { background: rgba(255,255,255,.24); }
+    .lb-btn.is-on { background: var(--accent); color: #10131c; }
+    .lb-sel { height: 2.25rem; border: 0; border-radius: 999px; background: rgba(255,255,255,.12); color: #fff; padding: 0 .6rem; font-size: .85rem; }
+    .lb-sel option { color: #000; }
+    .lb-stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 3.5rem 1rem; overflow: hidden; touch-action: none; }
+    .lb-stage img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; transform-origin: center center; transition: opacity .15s; cursor: zoom-in; will-change: transform; }
+    .lb-stage.zoomed img { cursor: grab; }
+    .lb-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 2.75rem; height: 4rem; border: 0; border-radius: 12px; background: rgba(255,255,255,.12); color: #fff; font-size: 1.8rem; cursor: pointer; z-index: 2; }
+    .lb-nav:hover { background: rgba(255,255,255,.24); }
+    .lb-prev { left: .5rem; } .lb-next { right: .5rem; }
+    .lb-status { position: absolute; bottom: 1.2rem; left: 50%; transform: translateX(-50%); font-size: .85rem; opacity: .8; pointer-events: none; }
+    @media (max-width: 640px) { .lb-stage { padding: 0 .25rem .5rem; } .lb-nav { width: 2.25rem; height: 3rem; } }
+</style>
+
+<div id="sel-bar" class="sel-bar" hidden>
+    <strong id="sel-count">0 selected</strong>
+    <button type="button" id="sel-all" class="ui-btn">Select all shown</button>
+    <button type="button" id="sel-copy" class="ui-btn">Copy stream links</button>
+    <button type="button" id="sel-m3u" class="ui-btn">Download .m3u8</button>
+    <button type="button" id="sel-zip" class="ui-btn">Download images (ZIP)</button>
+    <button type="button" id="sel-clear" class="ui-btn">Clear</button>
+</div>
+<div id="toast" class="toast" role="status" hidden></div>
+
+<div id="lb" class="lb" hidden role="dialog" aria-modal="true" aria-label="Image viewer">
+    <div class="lb-bar">
+        <span id="lb-count" class="lb-count"></span>
+        <span id="lb-title" class="lb-title"></span>
+        <button type="button" id="lb-play" class="lb-btn" title="Slideshow (Space)">&#9654; Slideshow</button>
+        <select id="lb-speed" class="lb-sel" title="Seconds per picture" aria-label="Seconds per picture">
+            <option value="2000">2 s</option><option value="3000">3 s</option><option value="5000">5 s</option>
+            <option value="8000">8 s</option><option value="12000">12 s</option>
+        </select>
+        <button type="button" id="lb-full" class="lb-btn" title="Fullscreen (F)">&#9974;</button>
+        <a id="lb-open" class="lb-btn" href="#" title="Open the item page">Open page</a>
+        <a id="lb-dl" class="lb-btn" href="#" title="Download the original" download>Download</a>
+        <button type="button" id="lb-close" class="lb-btn" title="Close (Esc)" aria-label="Close">&#10005;</button>
+    </div>
+    <div id="lb-stage" class="lb-stage">
+        <button type="button" id="lb-prev" class="lb-nav lb-prev" title="Previous (&larr;)" aria-label="Previous">&#8249;</button>
+        <img id="lb-img" alt="" draggable="false">
+        <button type="button" id="lb-next" class="lb-nav lb-next" title="Next (&rarr;)" aria-label="Next">&#8250;</button>
+        <div id="lb-status" class="lb-status" role="status"></div>
+    </div>
+</div>

@@ -1,0 +1,369 @@
+{% include 'header.html' %}
+
+<style>
+    .rs-wrap { display: grid; gap: 1rem; grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); align-items: start; }
+    @media (max-width: 860px) { .rs-wrap { grid-template-columns: minmax(0, 1fr); } }
+    .rs-row { display: flex; flex-direction: column; gap: .25rem; margin-bottom: .75rem; font-size: .8rem; }
+    .rs-row > label { font-weight: 600; } .rs-row small { color: var(--muted); }
+    .rs-row input[type=text], .rs-row input[type=password], .rs-row select, .rs-row textarea { width: 100%; }
+    .rs-checks { display: flex; flex-direction: column; gap: .35rem; margin: .25rem 0 .9rem; font-size: .82rem; }
+    .rs-checks label { display: flex; gap: .5rem; align-items: flex-start; cursor: pointer; }
+    .rs-checks input { margin-top: .2rem; accent-color: var(--accent); }
+    .rs-checks small { color: var(--muted); display: block; }
+    .rs-key { position: relative; } .rs-key button { position: absolute; right: .4rem; top: .3rem; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: .8rem; }
+    .rs-task { padding: .85rem 1rem; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); margin-bottom: .7rem; box-shadow: var(--shadow); font-size: .82rem; }
+    .rs-top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+    .rs-chip { display: inline-flex; align-items: center; gap: .35rem; padding: .1rem .6rem; border-radius: 999px; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #fff; background: #6b7280; }
+    .rs-chip.live { background: #dc2626; } .rs-chip.starting, .rs-chip.retrying { background: #d97706; } .rs-chip.ended { background: #16a34a; } .rs-chip.failed { background: #991b1b; }
+    .rs-dot { width: .5rem; height: .5rem; border-radius: 50%; background: #fff; animation: rspulse 1.2s infinite; }
+    @keyframes rspulse { 50% { opacity: .25; } }
+    .rs-route { margin: .5rem 0 .2rem; word-break: break-all; }
+    .rs-route b { font-weight: 600; } .rs-arrow { color: var(--muted); margin: 0 .3rem; }
+    .rs-copy { border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); border-radius: 6px; padding: .05rem .45rem; font-size: .7rem; cursor: pointer; vertical-align: middle; margin-left: .2rem; }
+    .rs-copy:hover { color: var(--accent); }
+    .rs-err { color: #dc2626; margin-top: .35rem; word-break: break-word; }
+    .rs-log { margin-top: .4rem; font-size: .72rem; color: var(--muted); }
+    .rs-log pre { white-space: pre-wrap; word-break: break-word; background: var(--surface-2); padding: .5rem; border-radius: 8px; margin-top: .3rem; }
+    .rs-msg { margin-top: .6rem; padding: .5rem .7rem; border-radius: 10px; font-size: .82rem; }
+    .rs-msg.err { color: #dc2626; border: 1px solid #dc2626; }
+    #rs-root code { background: var(--surface-2); padding: .05rem .35rem; border-radius: 6px; font-size: .85em; }
+    #rs-root [hidden] { display: none !important; }
+</style>
+
+<div class="mx-auto max-w-screen-xl px-3" id="rs-root">
+{% if not enabled %}
+    <div class="ui-panel mx-auto my-8 max-w-xl text-center">
+        <h2 class="text-xl font-bold mb-2">Restream is switched off</h2>
+        <p>Streaming uses your server's bandwidth and your stream keys, so this tab only works when the site is protected by a login.
+            Set <code>TGINDEX_USERNAME</code>, <code>PASSWORD</code> and <code>SECRET_KEY</code> and restart.</p>
+    </div>
+{% else %}
+    <h1 class="my-3 text-2xl md:text-3xl text-center font-bold" style="color: var(--accent)">Restream</h1>
+    <p class="ui-muted text-center mb-4">Take a stream or video link and send it, <b>exactly as it is</b> (video and audio copied, nothing converted), to an RTMP server such as YouTube, Twitch or OK.ru.</p>
+    <p id="rs-noff" class="ui-panel" hidden style="border-color:#d97706"><strong>ffmpeg was not found on the server.</strong> Deploy with the provided Dockerfile or set <code>FFMPEG_BIN</code>.</p>
+
+    <section id="br-panel" class="ui-panel" hidden style="margin-bottom:1rem">
+        <div style="display:flex;gap:.4rem;align-items:center;flex-wrap:wrap;margin-bottom:.5rem">
+            <button type="button" class="ui-btn" id="br-back" title="Back" style="padding:.25rem .7rem">&#9664;</button>
+            <button type="button" class="ui-btn" id="br-fwd" title="Forward" style="padding:.25rem .7rem">&#9654;</button>
+            <button type="button" class="ui-btn" id="br-reload" title="Reload" style="padding:.25rem .7rem">&#8635;</button>
+            <input type="text" id="br-url" class="ui-input" style="flex:1;min-width:10rem" placeholder="Type a website address and press Enter" spellcheck="false" autocapitalize="off">
+            <button type="button" class="ui-btn" id="br-new" title="New tab" style="padding:.25rem .7rem">+</button>
+            <button type="button" class="ui-btn" id="br-close" style="padding:.25rem .8rem">Close browser</button>
+        </div>
+        <div id="br-tabs" style="display:flex;gap:.3rem;flex-wrap:wrap;margin-bottom:.4rem"></div>
+        <div style="position:relative;background:#000;border-radius:10px;overflow:hidden">
+            <canvas id="br-canvas" width="1280" height="720" tabindex="0" style="width:100%;height:auto;display:block;outline:none;touch-action:none"></canvas>
+            <div id="br-status" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:.9rem;background:rgba(0,0,0,.55)">Connecting&hellip;</div>
+        </div>
+        <div style="display:flex;gap:.4rem;margin-top:.5rem">
+            <input type="text" id="br-type" class="ui-input" style="flex:1" placeholder="Type or paste text here, press Enter to send it to the page" autocomplete="off" spellcheck="false">
+            <button type="button" class="ui-btn" id="br-send" style="padding:.25rem .8rem">Send</button>
+        </div>
+        <div id="br-found" style="margin-top:.7rem"></div>
+        <small class="ui-muted" style="display:block;margin-top:.4rem">This browser runs on the server, so links it opens work from the server's own IP address. Sign in, then open the video page: its link appears above (the video itself is not loaded, to save memory, so it won't play here). Click the picture to use it; type with the keyboard, or use the box above on a phone. Logins are kept until you reset them or redeploy: <a href="#" class="ui-link" id="br-reset">forget all logins</a>.</small>
+    </section>
+
+    <div class="rs-wrap">
+        <form id="rs-form" class="ui-panel" autocomplete="off">
+            <div class="rs-row">
+                <label>Source</label>
+                <select id="rs-kind" class="ui-select">
+                    <option value="url">Stream / video link</option>
+                    <option value="rclone">File in one of my clouds (rclone)</option>
+                    <option value="torrent">Torrent (magnet or .torrent link)</option>
+                </select>
+            </div>
+            <div class="rs-row">
+                <input type="text" id="rs-source" class="ui-input" placeholder="https://example.com/live/stream.m3u8" required spellcheck="false" autocapitalize="off">
+                <small id="rs-source-help">HLS (.m3u8), DASH, direct video files, rtmp://, rtsp:// or srt:// links.</small>
+            </div>
+            <div class="rs-row" id="rs-filter-row" hidden>
+                <label for="rs-filter">File name contains <span class="ui-muted">(optional)</span></label>
+                <input type="text" id="rs-filter" class="ui-input" placeholder="S01E03" spellcheck="false" autocapitalize="off">
+                <small>For torrents with several videos. Empty = the biggest video. Only a small window of the video is kept on the server's disk while streaming; the rest is downloaded as it plays and deleted afterwards.</small>
+            </div>
+            <div class="rs-row" id="rs-full-row" hidden>
+                <label class="rs-check"><input type="checkbox" id="rs-full"><span>Download the whole torrent first<small>Downloads everything (in any order, so usually faster), then restreams it while still seeding to others, and deletes it all when the stream ends. Needs free disk for the entire torrent. Off = stream while downloading, keeping only a small window on disk.</small></span></label>
+            </div>
+            <div id="rs-web">
+            <div class="rs-row"><button type="button" class="ui-btn" id="br-open" style="padding:.3rem .9rem;align-self:flex-start">Open browser&hellip; <span class="ui-muted" id="br-open-note"></span></button>
+                <small>Sign in to a website from the server and grab the stream link, for links tied to a login or IP address.</small></div>
+            <details class="rs-row" id="rs-ck">
+                <summary class="ui-link" style="cursor:pointer">Browser cookies <span class="ui-muted" id="rs-ck-count"></span></summary>
+                <div style="margin-top:.4rem">
+                    <textarea id="rs-ck-text" rows="3" class="ui-input" style="font-family:monospace" placeholder="Paste cookies.txt, a JSON export or a Cookie header&hellip;" spellcheck="false"></textarea>
+                    <div style="display:flex;gap:.5rem;align-items:center;margin-top:.4rem;flex-wrap:wrap">
+                        <input type="file" id="rs-ck-file" accept=".txt,.json,text/plain,application/json" style="font-size:.75rem;max-width:12rem">
+                        <button type="button" class="ui-btn" id="rs-ck-save" style="padding:.25rem .8rem">Save cookies</button>
+                    </div>
+                    <div id="rs-ck-list" style="margin-top:.5rem"></div>
+                    <small>Export them from the browser where you are logged in (an extension such as Cookie-Editor, or &ldquo;Get cookies.txt&rdquo;). They are stored on the server, sent only to links on the same site, and never shown again. Many stream links are also tied to your IP address: see the proxy below.</small>
+                </div>
+            </details>
+            <details class="rs-row" id="rs-px">
+                <summary class="ui-link" style="cursor:pointer">Fetch through a proxy</summary>
+                <input type="text" id="rs-proxy" class="ui-input" style="margin-top:.4rem" placeholder="http://user:password@host:3128" spellcheck="false" autocapitalize="off">
+                <small>For links locked to your own IP: the server downloads the source through a proxy that runs on your connection. HTTP proxies only.</small>
+            </details>
+            </div>
+            <details class="rs-row" id="rs-adv">
+                <summary class="ui-link" style="cursor:pointer">HTTP headers (Referer, Cookie&hellip;)</summary>
+                <textarea id="rs-headers" rows="3" class="ui-input" style="font-family:monospace;margin-top:.4rem" placeholder="Referer: https://site.example/&#10;Cookie: ..."></textarea>
+                <small>Only for links that need them. One <code>Name: value</code> per line.</small>
+            </details>
+
+            <div class="rs-row">
+                <label>RTMP address</label>
+                <input type="text" id="rs-rtmp" class="ui-input" placeholder="rtmp://a.rtmp.youtube.com/live2" required spellcheck="false" autocapitalize="off">
+            </div>
+            <div class="rs-row">
+                <label>Stream key</label>
+                <div class="rs-key">
+                    <input type="password" id="rs-key" class="ui-input" style="padding-right:3.5rem" spellcheck="false" autocapitalize="off">
+                    <button type="button" id="rs-showkey">Show</button>
+                </div>
+                <small>Optional if the key is already part of the address.</small>
+            </div>
+
+            <div class="rs-checks">
+                <label><input type="checkbox" id="o-realtime" checked><span>Play at normal speed<small>Needed for video files; harmless for live streams.</small></span></label>
+                <label><input type="checkbox" id="o-reconnect" checked><span>Reconnect the source if the connection drops</span></label>
+                <label><input type="checkbox" id="o-retry" checked><span>Restart automatically if the stream breaks<small>Only after it was live once (a wrong address or key fails straight away).</small></span></label>
+                <label id="o-loop-row"><input type="checkbox" id="o-loop"><span>Repeat the video until I stop it<small>Files only, not live streams. Torrents: only with &ldquo;download first&rdquo;.</small></span></label>
+                <label><input type="checkbox" id="o-aac"><span>Convert the audio to AAC<small>Off = audio copied untouched. Turn on only if the server rejects the original audio (RTMP wants AAC or MP3).</small></span></label>
+                <label><input type="checkbox" id="o-remember" checked><span>Remember the address and key in this browser</span></label>
+            </div>
+
+            <button type="submit" class="ui-btn ui-btn-primary" id="rs-start">Start streaming</button>
+            <div id="rs-msg" class="rs-msg" hidden></div>
+        </form>
+
+        <section>
+            <div class="flex items-center justify-between mb-2">
+                <h2 class="text-lg font-bold">Streams <span class="ui-muted" id="rs-count"></span></h2>
+                <a href="#" class="ui-link" id="rs-clear">Clear finished</a>
+            </div>
+            <div id="rs-list"><div class="ui-panel ui-muted text-center">Nothing running.</div></div>
+        </section>
+    </div>
+{% endif %}
+</div>
+
+{% if enabled %}
+{% raw %}
+<script>
+(function () {
+'use strict';
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const STORE = 'tgrestream.v1';
+let timer = null, max = 2;
+
+async function call(url, body) {
+  const r = await fetch(url, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  let d; try { d = await r.json(); } catch (e) { throw new Error(r.redirected || r.ok ? 'Your login expired. Reload the page.' : 'Request failed (' + r.status + ')'); }
+  if (!r.ok) throw new Error(d.error || 'Request failed (' + r.status + ')');
+  return d;
+}
+function msg(text, err) { const m = $('rs-msg'); m.hidden = !text; m.textContent = text || ''; m.className = 'rs-msg' + (err ? ' err' : ''); }
+
+// ---- remember the address/key in this browser
+try { const v = JSON.parse(localStorage.getItem(STORE) || '{}'); if (v.rtmp) $('rs-rtmp').value = v.rtmp; if (v.key) $('rs-key').value = v.key; if (v.remember === false) $('o-remember').checked = false; } catch (e) {}
+function remember() {
+  try { if ($('o-remember').checked) localStorage.setItem(STORE, JSON.stringify({ rtmp: $('rs-rtmp').value.trim(), key: $('rs-key').value.trim(), remember: true })); else localStorage.removeItem(STORE); } catch (e) {}
+}
+$('rs-showkey').onclick = () => { const k = $('rs-key'), show = k.type === 'password'; k.type = show ? 'text' : 'password'; $('rs-showkey').textContent = show ? 'Hide' : 'Show'; };
+
+// ---- source kind
+function kindChanged() {
+  const k = $('rs-kind').value, cloud = k === 'rclone', tor = k === 'torrent';
+  $('rs-source').placeholder = tor ? 'magnet:?xt=urn:btih:...  or  https://site/file.torrent' : cloud ? 'remote:folder/video.mp4' : 'https://example.com/live/stream.m3u8';
+  $('rs-source-help').textContent = tor ? ($('rs-full').checked ? 'The whole torrent is downloaded first, then restreamed while it seeds. Everything is deleted when the stream ends.' : 'Streamed while it downloads, in order. Nothing is kept: parts already sent are deleted, so a small disk is enough.') : cloud ? 'The file is read straight from your cloud through rclone (see the Rclone tab). Tip: open a video there and press Restream.' : 'HLS (.m3u8), DASH, direct video files, rtmp://, rtsp:// or srt:// links.';
+  $('rs-adv').hidden = cloud || tor;
+  $('rs-web').hidden = cloud || tor;
+  $('rs-filter-row').hidden = !tor;
+  $('rs-full-row').hidden = !tor;
+  $('o-loop-row').hidden = tor && !$('rs-full').checked;
+  if (tor && !$('rs-full').checked) $('o-loop').checked = false;
+}
+$('rs-kind').onchange = kindChanged;
+$('rs-full').onchange = kindChanged;
+if (location.hash.startsWith('#rclone:')) { $('rs-kind').value = 'rclone'; $('rs-source').value = decodeURIComponent(location.hash.slice(8)); history.replaceState(null, '', location.pathname); }
+kindChanged();
+
+// ---- start
+$('rs-form').onsubmit = async (e) => {
+  e.preventDefault(); msg('');
+  const b = $('rs-start'); b.disabled = true;
+  try {
+    remember();
+    await call('/restream/api/start', {
+      kind: $('rs-kind').value, source: $('rs-source').value.trim(), headers: $('rs-headers').value, file_filter: $('rs-filter').value.trim(), download_first: $('rs-kind').value === 'torrent' && $('rs-full').checked, proxy: $('rs-proxy').value.trim(), capture: window._rsCapture || '',
+      rtmp: $('rs-rtmp').value.trim(), key: $('rs-key').value.trim(),
+      realtime: $('o-realtime').checked, reconnect: $('o-reconnect').checked, retry: $('o-retry').checked,
+      loop: $('o-loop').checked, aac: $('o-aac').checked,
+    });
+    msg('Started. It can take a few seconds to go live.'); refresh();
+  } catch (err) { msg(err.message, true); } finally { b.disabled = false; }
+};
+
+// ---- live list
+const LABEL = { starting: 'starting', live: 'live', retrying: 'reconnecting', ended: 'ended', failed: 'failed', stopped: 'stopped' };
+const ACTIVE = new Set(['starting', 'live', 'retrying']);
+function fmt(sec) { sec = Math.max(0, Math.floor(sec)); return Math.floor(sec / 3600) + ':' + String(Math.floor(sec % 3600 / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0'); }
+function fmtB(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.round(n / 1024) + ' KB'; }
+function fmtMB(n) { return Math.round(n / 1048576) + ' MB'; }
+function renderCookies(list) {
+  const n = list.reduce((a, c) => a + c.count, 0);
+  $('rs-ck-count').textContent = n ? '(' + n + ' saved)' : '';
+  $('rs-ck-list').innerHTML = list.map((c) => '<div class="ui-muted" style="display:flex;justify-content:space-between;gap:.5rem"><span>' + esc(c.domain) + ' &middot; ' + c.count + (c.expired ? ' (' + c.expired + ' expired)' : '') + '</span><a href="#" class="ui-link" data-ckdel="' + esc(c.domain === '(any site)' ? '' : c.domain) + '">remove</a></div>').join('');
+  $('rs-ck-list').querySelectorAll('[data-ckdel]').forEach((a) => a.onclick = async (e) => { e.preventDefault(); try { await call('/restream/api/cookies/clear', { domain: a.dataset.ckdel }); } catch (err) { msg(err.message, true); } refresh(); });
+}
+$('rs-ck-file').onchange = async (e) => { const f = e.target.files[0]; if (f) $('rs-ck-text').value = await f.text(); };
+$('rs-ck-save').onclick = async () => {
+  try { const r = await call('/restream/api/cookies/save', { text: $('rs-ck-text').value }); $('rs-ck-text').value = ''; $('rs-ck-file').value = ''; msg('Saved ' + r.saved + ' cookie(s).'); } catch (err) { msg(err.message, true); }
+  refresh();
+};
+function render(d) {
+  renderCookies(d.cookies || []);
+  max = d.max; $('rs-noff').hidden = d.available;
+  const to = $('rs-kind').querySelector('option[value=torrent]'); to.disabled = !d.torrent_available; to.textContent = 'Torrent (magnet or .torrent link)' + (d.torrent_available ? '' : ' — not installed');
+  const act = d.tasks.filter((t) => ACTIVE.has(t.status)).length;
+  $('rs-count').textContent = '(' + act + '/' + d.max + ' running)';
+  const box = $('rs-list');
+  if (!d.tasks.length) { box.innerHTML = '<div class="ui-panel ui-muted text-center">Nothing running.</div>'; return; }
+  box.innerHTML = d.tasks.map((t) => {
+    const on = ACTIVE.has(t.status), up = ((t.ended || Date.now() / 1000) - t.started);
+    return '<div class="rs-task"><div class="rs-top"><span class="rs-chip ' + t.status + '">' + (t.status === 'live' ? '<i class="rs-dot"></i>' : '') + LABEL[t.status] + '</span>' +
+      (on ? '<button class="ui-btn" data-stop="' + t.id + '" type="button" style="padding:.25rem .8rem">Stop</button>' : '<span class="ui-muted">' + fmt(up) + '</span>') + '</div>' +
+      '<div class="rs-route"><b>' + esc(t.label) + '</b> <button class="rs-copy" data-copy="' + t.id + '" type="button" title="Copy the name to the clipboard">Copy name</button><span class="rs-arrow">&rarr;</span>' + esc(t.target) + '</div>' +
+      '<div class="ui-muted">' + esc(t.stage) + (t.kbps ? ' · ' + Math.round(t.kbps) + ' kbit/s' : '') + (on ? ' · up ' + fmt(up) : '') + (t.attempts > 1 ? ' · attempt ' + t.attempts : '') + '</div>' +
+      (t.torrent && t.torrent.full ? '<div class="ui-muted">seeding &#8593; ' + fmtB(t.torrent.up) + '/s · ' + t.torrent.peers + ' peers · on disk ' + fmtMB(t.torrent.disk) + ' (deleted when the stream ends)</div>' : '') +
+      (t.torrent && !t.torrent.full ? '<div class="ui-muted">&#8595; ' + fmtB(t.torrent.down) + '/s · ' + t.torrent.peers + ' peers · buffered ' + fmtMB(t.torrent.buffer) + ' of ' + fmtMB(t.torrent.ahead) + ' · on disk ' + fmtMB(t.torrent.disk) + ' of ' + fmtMB(t.torrent.size) + '</div>' : '') +
+      (t.error ? '<div class="rs-err">' + esc(t.error) + '</div>' : '') +
+      (t.log.length ? '<details class="rs-log"><summary>ffmpeg messages</summary><pre>' + esc(t.log.join('\n')) + '</pre></details>' : '') + '</div>';
+  }).join('');
+  box.querySelectorAll('[data-stop]').forEach((b) => b.onclick = async () => { b.disabled = true; try { await call('/restream/api/stop', { id: b.dataset.stop }); } catch (e) { msg(e.message, true); } refresh(); });
+  box.querySelectorAll('[data-copy]').forEach((b) => b.onclick = async () => {
+    const task = d.tasks.find((t) => t.id === b.dataset.copy); if (!task) return;
+    const ok = await copyText(task.label);
+    b.textContent = ok ? 'Copied!' : 'Copy failed';
+    setTimeout(() => { b.textContent = 'Copy name'; }, 1500);
+  });
+}
+async function copyText(text) {
+  try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; } } catch (e) {}
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+  ta.remove(); return ok;
+}
+async function refresh() {
+  clearTimeout(timer);
+  try { const d = await call('/restream/api/list'); render(d); } catch (e) { /* keep last view */ }
+  timer = setTimeout(refresh, document.hidden ? 8000 : 2000);
+}
+$('rs-clear').onclick = async (e) => { e.preventDefault(); try { await call('/restream/api/clear', {}); } catch (err) {} refresh(); };
+refresh();
+
+// ---- in-app browser (screencast over a WebSocket) ----
+const br = { ws: null, w: 1280, h: 720, last: 0, ctx: $('br-canvas').getContext('2d'), tabs: '', found: '' };
+function brSend(o) { if (br.ws && br.ws.readyState === 1) br.ws.send(JSON.stringify(o)); }
+function brStatus(t) { $('br-status').hidden = !t; $('br-status').textContent = t || ''; }
+function brOpen() {
+  $('br-panel').hidden = false;
+  $('br-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (br.ws) { $('br-canvas').focus(); return; }
+  br.gotMsg = false;
+  brStatus('Connecting…');
+  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/restream/browser/ws');
+  ws.binaryType = 'blob'; br.ws = ws;
+  ws.onmessage = async (e) => {
+    br.gotMsg = true;
+    if (typeof e.data !== 'string') {
+      try { const bmp = await createImageBitmap(e.data); br.ctx.drawImage(bmp, 0, 0, $('br-canvas').width, $('br-canvas').height); bmp.close(); brStatus(''); } catch (_) {}
+      return;
+    }
+    const m = JSON.parse(e.data);
+    if (m.t === 'status') brStatus(m.msg);
+    else if (m.t === 'error') { brStatus(m.error); }
+    else if (m.t === 'closed') brStatus('The browser was closed (to free memory, or after being idle). Your logins are kept. Press “Open browser” to open it again.');
+    else if (m.t === 'state') brState(m);
+  };
+  ws.onclose = () => {
+    if (br.ws !== ws) return;
+    br.ws = null;
+    if (!br.gotMsg) brStatus('Could not reach the browser service on the server. If this site is behind a reverse proxy or Cloudflare, WebSockets must be allowed (path /restream/browser/ws).');
+    else if (!/error|closed|install|start/i.test($('br-status').textContent)) brStatus('Disconnected. Press “Open browser” to reconnect.');
+  };
+}
+function brState(m) {
+  if (m.w !== br.w || m.h !== br.h) { br.w = m.w; br.h = m.h; $('br-canvas').width = m.w; $('br-canvas').height = m.h; }
+  if (document.activeElement !== $('br-url')) $('br-url').value = m.url === 'about:blank' ? '' : m.url;
+  const tabs = JSON.stringify(m.tabs);
+  if (tabs !== br.tabs) {
+    br.tabs = tabs;
+    $('br-tabs').innerHTML = m.tabs.map((t) => '<span style="display:inline-flex;gap:.3rem;align-items:center;padding:.1rem .55rem;border-radius:8px;font-size:.75rem;border:1px solid var(--border);' + (t.active ? 'background:var(--surface-2);font-weight:600' : '') + '"><a href="#" data-tab="' + t.i + '" style="color:inherit;max-width:12rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(t.title || 'New tab') + '</a>' + (m.tabs.length > 1 ? '<a href="#" data-tabx="' + t.i + '" title="Close tab" style="color:var(--muted)">&times;</a>' : '') + '</span>').join('');
+  }
+  const found = JSON.stringify(m.captures);
+  if (found !== br.found) {
+    br.found = found;
+    $('br-found').innerHTML = m.captures.length ? '<div style="font-weight:600;font-size:.8rem;margin-bottom:.3rem">Streams found in this browser</div>' + m.captures.map((c) => '<div style="display:flex;gap:.5rem;align-items:center;font-size:.78rem;margin-bottom:.25rem"><span class="rs-chip" style="background:#6b7280">' + esc(c.kind) + '</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(c.url) + '">' + esc(c.host) + esc(c.path) + '</span><button type="button" class="ui-btn" data-use="' + esc(c.id) + '" style="padding:.15rem .7rem">Use</button></div>').join('') : '<div class="ui-muted" style="font-size:.78rem">No stream seen yet. Open the video page and press play.</div>';
+    const n = m.captures.length; $('br-open-note').textContent = n ? '(' + n + ' link' + (n > 1 ? 's' : '') + ' found)' : '';
+    br.items = Object.fromEntries(m.captures.map((c) => [c.id, c]));
+  }
+}
+$('br-tabs').onclick = (e) => { const a = e.target.closest('a'); if (!a) return; e.preventDefault(); if (a.dataset.tab !== undefined) brSend({ t: 'tab', a: 'switch', i: +a.dataset.tab }); if (a.dataset.tabx !== undefined) brSend({ t: 'tab', a: 'close', i: +a.dataset.tabx }); };
+$('br-found').onclick = (e) => {
+  const b = e.target.closest('[data-use]'); const c = b && br.items && br.items[b.dataset.use]; if (!c) return;
+  $('rs-kind').value = 'url'; kindChanged(); $('rs-source').value = c.url; window._rsCapture = c.id;
+  msg('Link taken from the browser. Its cookies and headers are used automatically. Fill in the RTMP address and press Start.');
+  $('rs-form').scrollIntoView({ behavior: 'smooth' });
+};
+$('rs-source').addEventListener('input', () => { window._rsCapture = ''; });
+$('br-open').onclick = brOpen;
+$('br-back').onclick = () => brSend({ t: 'nav', a: 'back' });
+$('br-fwd').onclick = () => brSend({ t: 'nav', a: 'forward' });
+$('br-reload').onclick = () => brSend({ t: 'nav', a: 'reload' });
+$('br-new').onclick = () => brSend({ t: 'tab', a: 'new', i: 0 });
+$('br-url').onkeydown = (e) => { if (e.key === 'Enter') { brSend({ t: 'nav', a: 'goto', url: e.target.value }); $('br-canvas').focus(); } };
+$('br-send').onclick = () => { const v = $('br-type').value; if (v) brSend({ t: 'text', text: v }); $('br-type').value = ''; };
+$('br-type').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); const v = e.target.value; brSend({ t: 'text', text: v }); brSend({ t: 'key', a: 'down', key: 'Enter' }); brSend({ t: 'key', a: 'up', key: 'Enter' }); e.target.value = ''; } };
+$('br-close').onclick = async () => { try { await call('/restream/api/browser/close', {}); } catch (_) {} if (br.ws) br.ws.close(); br.ws = null; $('br-panel').hidden = true; refresh(); };
+$('br-reset').onclick = async (e) => { e.preventDefault(); if (!confirm('Close the browser and forget every login stored in it?')) return; try { await call('/restream/api/browser/reset', {}); } catch (_) {} if (br.ws) br.ws.close(); br.ws = null; $('br-panel').hidden = true; msg('Browser data deleted.'); refresh(); };
+
+(function brInput() {
+  const cv = $('br-canvas');
+  const pos = (e) => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }; };
+  const btn = (e) => ['left', 'middle', 'right'][e.button] || 'left';
+  cv.addEventListener('mousemove', (e) => { const n = performance.now(); if (n - br.last < 40) return; br.last = n; brSend({ t: 'mouse', a: 'move', ...pos(e) }); });
+  cv.addEventListener('mousedown', (e) => { cv.focus(); e.preventDefault(); brSend({ t: 'mouse', a: 'down', b: btn(e), n: e.detail, ...pos(e) }); });
+  cv.addEventListener('mouseup', (e) => { e.preventDefault(); brSend({ t: 'mouse', a: 'up', b: btn(e), n: e.detail, ...pos(e) }); });
+  cv.addEventListener('contextmenu', (e) => e.preventDefault());
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); brSend({ t: 'mouse', a: 'wheel', dx: e.deltaX, dy: e.deltaY, ...pos(e) }); }, { passive: false });
+  cv.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') return; e.preventDefault(); brSend({ t: 'key', a: 'down', key: e.key }); });
+  cv.addEventListener('keyup', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') return; e.preventDefault(); brSend({ t: 'key', a: 'up', key: e.key }); });
+  cv.addEventListener('paste', (e) => { e.preventDefault(); const t = e.clipboardData.getData('text'); if (t) brSend({ t: 'text', text: t }); });
+  // touch: a tap clicks, a drag scrolls
+  let t0 = null;
+  cv.addEventListener('touchstart', (e) => { const t = e.touches[0]; t0 = { x: t.clientX, y: t.clientY, sx: t.clientX, sy: t.clientY, moved: false }; e.preventDefault(); }, { passive: false });
+  cv.addEventListener('touchmove', (e) => {
+    if (!t0) return; const t = e.touches[0]; e.preventDefault();
+    const dx = t0.x - t.clientX, dy = t0.y - t.clientY; if (Math.abs(t.clientX - t0.sx) + Math.abs(t.clientY - t0.sy) > 8) t0.moved = true;
+    const r = cv.getBoundingClientRect(); const k = br.w / r.width;
+    brSend({ t: 'mouse', a: 'wheel', dx: dx * k, dy: dy * k, x: (t.clientX - r.left) / r.width, y: (t.clientY - r.top) / r.height }); t0.x = t.clientX; t0.y = t.clientY;
+  }, { passive: false });
+  cv.addEventListener('touchend', (e) => {
+    if (t0 && !t0.moved) { const r = cv.getBoundingClientRect(); const p = { x: (t0.sx - r.left) / r.width, y: (t0.sy - r.top) / r.height };
+      brSend({ t: 'mouse', a: 'down', b: 'left', n: 1, ...p }); brSend({ t: 'mouse', a: 'up', b: 'left', n: 1, ...p }); }
+    t0 = null; e.preventDefault();
+  }, { passive: false });
+})();
+})();
+</script>
+{% endraw %}
+{% endif %}
+
+{% include 'footer.html' %}

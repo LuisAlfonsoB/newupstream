@@ -1,0 +1,750 @@
+{% include 'header.html' %}
+
+<style>
+    .rc-wrap { display: grid; gap: 1rem; grid-template-columns: 15rem minmax(0, 1fr); align-items: start; }
+    @media (max-width: 800px) { .rc-wrap { grid-template-columns: minmax(0, 1fr); } }
+    .rc-side { padding: .6rem; }
+    .rc-side h3 { font-size: .7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: .3rem .4rem .5rem; }
+    .rc-remotes { display: flex; flex-direction: column; gap: 2px; }
+    @media (max-width: 800px) { .rc-remotes { flex-direction: row; flex-wrap: wrap; } }
+    .rc-remote { display: flex; align-items: center; gap: .55rem; padding: .4rem .5rem; border-radius: 10px; cursor: pointer; font-size: .875rem; border: 1px solid transparent; }
+    .rc-remote:hover { background: var(--surface-2); }
+    .rc-remote.is-active { background: var(--surface-2); border-color: var(--accent); }
+    .rc-remote .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rc-remote .x { opacity: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 1rem; line-height: 1; }
+    .rc-remote:hover .x { opacity: 1; } .rc-remote .x:hover { color: #dc2626; }
+    @media (hover: none) { .rc-remote .x { opacity: .6; } }
+    .rc-badge { flex: none; width: 1.9rem; height: 1.9rem; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-size: .72rem; font-weight: 700; color: #fff; background: hsl(var(--h, 220) 55% 48%); text-transform: uppercase; }
+    .rc-usage { margin: .8rem .4rem .2rem; font-size: .75rem; color: var(--muted); }
+    .rc-bar { height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; margin: .3rem 0; border: 1px solid var(--border); }
+    .rc-bar > i { display: block; height: 100%; background: var(--accent); }
+
+    .rc-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem; font-size: .9rem; min-width: 0; flex: 1 1 14rem; }
+    .rc-crumbs a { color: var(--accent); cursor: pointer; padding: .1rem .3rem; border-radius: 6px; text-decoration: none; word-break: break-all; }
+    .rc-crumbs a:hover { background: var(--surface-2); }
+    .rc-crumbs span.sep { color: var(--muted); }
+    .rc-nav button, .rc-act button { display: inline-flex; align-items: center; gap: .3rem; padding: .35rem .7rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: .8rem; font-weight: 500; cursor: pointer; }
+    .rc-nav button:hover:not(:disabled), .rc-act button:hover:not(:disabled) { background: var(--surface-2); }
+    .rc-nav button:disabled, .rc-act button:disabled { opacity: .4; cursor: default; }
+    .rc-act { display: flex; flex-wrap: wrap; gap: .35rem; margin: .5rem 0; }
+    .rc-act .danger { color: #dc2626; }
+    .rc-act .sep { width: 1px; background: var(--border); margin: 0 .15rem; }
+
+    .rc-grid { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+    .rc-item { position: relative; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; cursor: pointer; user-select: none; box-shadow: var(--shadow); }
+    .rc-item:hover { box-shadow: var(--shadow-hover); }
+    .rc-item.is-sel { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--surface-2); }
+    .rc-thumb { position: relative; aspect-ratio: 4 / 3; background: var(--surface-2); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .rc-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+    .rc-play { position: absolute; right: .35rem; bottom: .35rem; background: rgba(0,0,0,.65); color: #fff; font-size: .65rem; padding: .05rem .35rem; border-radius: 6px; }
+    .rc-ico { display: flex; align-items: center; justify-content: center; width: 52%; aspect-ratio: 1; max-width: 4.2rem; border-radius: 14px; color: #fff; font-weight: 700; font-size: .85rem; background: hsl(var(--h, 220) 50% 52%); text-transform: uppercase; }
+    .rc-ico svg { width: 60%; height: 60%; }
+    .rc-meta { padding: .45rem .6rem .55rem; min-width: 0; }
+    .rc-name { font-size: .8rem; font-weight: 500; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .rc-sub { font-size: .7rem; color: var(--muted); margin-top: .15rem; }
+    .rc-check { position: absolute; top: .35rem; left: .35rem; z-index: 2; width: 1.15rem; height: 1.15rem; accent-color: var(--accent); cursor: pointer; opacity: .0; }
+    .rc-item:hover .rc-check, .rc-item.is-sel .rc-check, .rc-selmode .rc-check { opacity: 1; }
+    @media (hover: none) { .rc-check { opacity: .85; } }
+
+    .rc-list .rc-item { flex-direction: row; align-items: center; border-radius: 10px; box-shadow: none; }
+    .rc-list { display: flex; flex-direction: column; gap: 4px; }
+    .rc-list .rc-thumb { width: 2.8rem; height: 2.8rem; aspect-ratio: auto; flex: none; margin: .3rem .3rem .3rem 1.7rem; border-radius: 8px; }
+    .rc-list .rc-ico { width: 2rem; max-width: none; border-radius: 8px; font-size: .6rem; }
+    .rc-list .rc-meta { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .9rem; padding: .3rem .6rem; }
+    .rc-list .rc-name { flex: 1 1 12rem; -webkit-line-clamp: 1; }
+    .rc-list .rc-sub { margin: 0; min-width: 6rem; }
+    .rc-list .rc-check { top: 50%; transform: translateY(-50%); left: .5rem; }
+    .rc-drop { outline: 2px dashed var(--accent); outline-offset: 4px; border-radius: 12px; }
+
+    .rc-modal-bg { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: .75rem; }
+    .rc-modal { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 16px; width: min(40rem, 100%); max-height: 92vh; overflow: auto; box-shadow: var(--shadow-hover); }
+    .rc-modal.wide { width: min(64rem, 100%); }
+    .rc-modal header { display: flex; align-items: center; justify-content: space-between; padding: .8rem 1rem; border-bottom: 1px solid var(--border); font-weight: 700; word-break: break-all; }
+    .rc-modal header button { border: 0; background: transparent; font-size: 1.4rem; line-height: 1; color: var(--muted); cursor: pointer; }
+    .rc-modal .bd { padding: 1rem; }
+    .rc-modal footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .5rem; padding: .7rem 1rem; border-top: 1px solid var(--border); }
+    .rc-preview { display: flex; align-items: center; justify-content: center; min-height: 12rem; background: #000; border-radius: 10px; overflow: hidden; }
+    .rc-preview img, .rc-preview video { max-width: 100%; max-height: 72vh; display: block; }
+    .rc-preview audio { width: 100%; margin: 2rem 1rem; }
+    .rc-preview iframe { width: 100%; height: 72vh; border: 0; background: #fff; }
+    .rc-preview pre { width: 100%; max-height: 72vh; overflow: auto; margin: 0; padding: .8rem; background: var(--surface); color: var(--text); font-size: .8rem; white-space: pre-wrap; word-break: break-word; }
+    .rc-row { display: flex; flex-direction: column; gap: .2rem; margin-bottom: .7rem; font-size: .8rem; }
+    .rc-row label { font-weight: 600; } .rc-row small { color: var(--muted); }
+    .rc-row input[type=text], .rc-row input[type=password], .rc-row select, .rc-row textarea { width: 100%; }
+    .rc-jobs { position: fixed; right: .75rem; bottom: .75rem; z-index: 50; width: min(26rem, calc(100vw - 1.5rem)); }
+    .rc-jobs-btn { float: right; }
+    .rc-jobs-panel { clear: both; margin-bottom: .5rem; max-height: 55vh; overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-hover); }
+    .rc-job { padding: .6rem .8rem; border-bottom: 1px solid var(--border); font-size: .78rem; }
+    .rc-job:last-child { border-bottom: 0; }
+    .rc-job .t { display: flex; justify-content: space-between; gap: .5rem; font-weight: 600; word-break: break-all; }
+    .rc-job .st-failed { color: #dc2626; } .rc-job .st-done { color: #16a34a; }
+    .rc-toast { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 80; background: #1f2937; color: #fff; padding: .55rem 1rem; border-radius: 10px; font-size: .85rem; max-width: 90vw; box-shadow: var(--shadow-hover); }
+    .rc-toast.err { background: #b91c1c; }
+    .rc-empty { text-align: center; padding: 3rem 1rem; color: var(--muted); }
+    .rc-spin { display: inline-block; width: 1rem; height: 1rem; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: rcspin .8s linear infinite; vertical-align: -3px; }
+    @keyframes rcspin { to { transform: rotate(360deg); } }
+    #rc-root code { background: var(--surface-2); padding: .05rem .35rem; border-radius: 6px; font-size: .85em; }
+    #rc-root [hidden] { display: none !important; }
+</style>
+
+<div class="mx-auto max-w-screen-xl px-3" id="rc-root" data-block="{{ 'true' if block_downloads else 'false' }}">
+
+{% if not enabled %}
+    <div class="ui-panel mx-auto my-8 max-w-xl text-center">
+        <h2 class="text-xl font-bold mb-2">Rclone is switched off</h2>
+        <p>The rclone tab can read, change and delete files in your cloud drives, so it only works when this site is
+            protected by a login. Set <code>TGINDEX_USERNAME</code> and <code>PASSWORD</code> (and <code>SECRET_KEY</code>)
+            and restart.</p>
+    </div>
+{% else %}
+
+    <div id="rc-loading" class="rc-empty"><span class="rc-spin"></span> Loading&hellip;</div>
+
+    <!-- ===================================================== setup / locked ===== -->
+    <div id="rc-setup" hidden class="mx-auto max-w-3xl">
+        <div id="rc-setup-err" class="ui-panel" hidden style="border-color:#dc2626;color:#dc2626"></div>
+
+        <div id="rc-locked" class="ui-panel" hidden>
+            <h2 class="text-lg font-bold mb-1">Your rclone.conf is encrypted</h2>
+            <p class="ui-muted mb-2">Enter its password. It is kept in the server's memory only (set <code>RCLONE_CONFIG_PASS</code> to skip this step).</p>
+            <form id="f-unlock" class="flex gap-2">
+                <input name="password" type="password" class="ui-input flex-1 min-w-0" placeholder="Config password" autocomplete="off" required>
+                <button class="ui-btn ui-btn-primary" type="submit">Unlock</button>
+            </form>
+            <p class="mt-3"><a href="#" class="ui-link" id="l-replace">Load a different rclone.conf</a></p>
+        </div>
+
+        <div id="rc-load" hidden>
+            <h2 class="text-xl font-bold my-3" style="color:var(--accent)">Connect your cloud storages</h2>
+            <p class="ui-muted mb-3">Load the <code>rclone.conf</code> you made on your own computer (<code>rclone config</code>).
+                The server runs rclone with it; you never type cloud passwords here.</p>
+
+            <div class="ui-panel">
+                <h3 class="font-bold mb-1">From a GitHub gist</h3>
+                <form id="f-gist" class="flex flex-wrap gap-2">
+                    <input name="gist" type="text" class="ui-input flex-1 min-w-0" placeholder="https://gist.github.com/user/..." required>
+                    <input name="password" type="password" class="ui-input" style="width:11rem" placeholder="Config password (if encrypted)" autocomplete="off">
+                    <button class="ui-btn ui-btn-primary" type="submit">Fetch</button>
+                </form>
+                <p class="ui-muted mt-2">Name the file <code>rclone.conf</code>. A secret gist is only hidden by its link: anyone who has the link can read the file,
+                    and it contains your cloud tokens. Encrypting the config first (<code>rclone config</code> &rarr; <em>s</em> Set configuration password) makes a leaked link harmless.</p>
+            </div>
+
+            <div class="ui-panel">
+                <h3 class="font-bold mb-1">Upload the file</h3>
+                <form id="f-upload" class="flex flex-wrap gap-2 items-center">
+                    <input name="file" type="file" class="ui-input flex-1 min-w-0" accept=".conf,.config,.txt,text/plain">
+                    <input name="password" type="password" class="ui-input" style="width:11rem" placeholder="Config password (if encrypted)" autocomplete="off">
+                    <button class="ui-btn ui-btn-primary" type="submit">Upload</button>
+                </form>
+                <details class="mt-2"><summary class="ui-link" style="cursor:pointer">&hellip;or paste its contents</summary>
+                    <form id="f-paste" class="mt-2">
+                        <textarea name="text" rows="6" class="ui-input w-full" style="font-family:monospace" placeholder="[mydrive]&#10;type = drive&#10;..."></textarea>
+                        <button class="ui-btn ui-btn-primary mt-2" type="submit">Use this</button>
+                    </form>
+                </details>
+            </div>
+
+            <p class="text-center my-2" id="rc-cancel-wrap" hidden><a href="#" id="l-cancel" class="ui-link">&larr; Keep the current config</a></p>
+            <p class="ui-muted text-center my-3">No config yet? <a href="#" id="l-new" class="ui-link">Start with an empty one</a> and add remotes that don't need a browser login (S3, SFTP, WebDAV, FTP, &hellip;).</p>
+        </div>
+        <p id="rc-norclone" class="ui-panel" hidden style="border-color:#d97706">
+            <strong>rclone was not found on the server.</strong> Deploy with the provided Dockerfile (it installs rclone and ffmpeg) or set <code>RCLONE_BIN</code>.
+        </p>
+    </div>
+
+    <!-- ============================================================== app ====== -->
+    <div id="rc-app" hidden>
+        <div class="rc-wrap">
+            <aside class="ui-panel rc-side">
+                <h3>Remotes</h3>
+                <div class="rc-remotes" id="rc-remotes"></div>
+                <div class="flex gap-1 mt-2 flex-wrap">
+                    <button class="ui-btn" id="b-addremote" type="button" style="padding:.3rem .7rem;font-size:.8rem">+ Add remote</button>
+                    <button class="ui-btn" id="b-config" type="button" style="padding:.3rem .7rem;font-size:.8rem">Config</button>
+                </div>
+                <div class="rc-usage" id="rc-usage" hidden></div>
+            </aside>
+
+            <main style="min-width:0">
+                <div class="flex flex-wrap items-center gap-2 rc-nav">
+                    <button id="b-back" title="Back" type="button">&larr;</button>
+                    <button id="b-fwd" title="Forward" type="button">&rarr;</button>
+                    <button id="b-up" title="Up one folder" type="button">&uarr;</button>
+                    <button id="b-refresh" title="Refresh" type="button">&#8635;</button>
+                    <div class="rc-crumbs" id="rc-crumbs"></div>
+                    <input id="rc-pathin" class="ui-input" style="flex:1 1 14rem" hidden>
+                    <button id="b-editpath" title="Type a path" type="button">&#9998;</button>
+                </div>
+
+                <div class="rc-act" id="rc-act">
+                    <button id="a-newfolder" type="button">+ Folder</button>
+                    <button id="a-upload" type="button">Upload</button>
+                    <input type="file" id="rc-fileinput" multiple hidden>
+                    <span class="sep"></span>
+                    <button id="a-download" type="button">Download</button>
+                    <button id="a-copy" type="button">Copy</button>
+                    <button id="a-cut" type="button">Cut</button>
+                    <button id="a-paste" type="button">Paste</button>
+                    <button id="a-rename" type="button">Rename</button>
+                    <button id="a-delete" type="button" class="danger">Delete</button>
+                    <span class="sep"></span>
+                    <button id="a-link" type="button">Public link</button>
+                    <button id="a-size" type="button">Size</button>
+                    <button id="a-restream" type="button" title="Send the selected video, unchanged, to an RTMP server">Restream</button>
+                    <button id="a-syncsel" type="button" title="Use this folder (or the selected folder) as the source of a sync">Sync source</button>
+                    <button id="a-sync" type="button" title="Make this folder match the chosen sync source">Sync here</button>
+                </div>
+
+                <div class="ui-toolbar" style="margin:.2rem 0 .6rem">
+                    <input id="rc-filter" class="ui-input" placeholder="Filter this folder" style="flex:1 1 10rem;max-width:20rem">
+                    <select id="rc-sort" class="ui-select">
+                        <option value="name">Name</option><option value="date">Date</option><option value="size">Size</option>
+                    </select>
+                    <button class="ui-btn" id="b-sortdir" type="button" title="Sort direction" style="padding:.3rem .7rem">&uarr;</button>
+                    <label class="ui-switch"><input type="checkbox" id="rc-selall"> Select all</label>
+                    <label class="ui-switch" id="rc-thumbs-wrap" title="Off by default. Tick to show thumbnails (the server generates them when shown)."><input type="checkbox" id="rc-thumbs"> Thumbnails</label>
+                    <span class="ui-muted grow" id="rc-count"></span>
+                    <div class="ui-seg">
+                        <button type="button" id="v-grid" title="Thumbnails">&#9638;</button>
+                        <button type="button" id="v-list" title="List">&#9776;</button>
+                    </div>
+                </div>
+
+                <div id="rc-files"></div>
+            </main>
+        </div>
+    </div>
+
+    <div class="rc-jobs" id="rc-jobs" hidden>
+        <div class="rc-jobs-panel" id="rc-jobs-panel" hidden></div>
+        <button class="ui-btn ui-btn-primary rc-jobs-btn" id="rc-jobs-btn" type="button">Transfers</button>
+    </div>
+
+    <form id="rc-zipform" method="POST" action="/rclone/zip" hidden>
+        <input name="fs"><input name="items">
+    </form>
+{% endif %}
+</div>
+
+{% if enabled %}
+{% raw %}
+<script>
+(function () {
+'use strict';
+const root = document.getElementById('rc-root');
+const BLOCK = root.dataset.block === 'true';
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ------------------------------------------------------------------ state ---
+const S = {
+  st: null, remote: null, path: '', items: [], sel: new Set(), filter: '',
+  view: localStorage.rcView || 'grid', sortKey: localStorage.rcSortKey || 'name', sortDir: Number(localStorage.rcSortDir) || 1,
+  hist: [], hi: -1, info: null, jobs: [], uploads: [], pollTimer: null, jobsOpen: false, prevRunning: 0,
+  token: 0,
+};
+const load = (k) => { try { return JSON.parse(sessionStorage.getItem(k)); } catch (e) { return null; } };
+const save = (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+
+// -------------------------------------------------------------------- http ---
+async function parse(r) {
+  let d = null;
+  try { d = await r.json(); } catch (e) {
+    if (r.redirected || r.ok) throw new Error('Your login expired. Reload the page.');
+    throw new Error('Request failed (' + r.status + ')');
+  }
+  if (!r.ok) throw new Error((d && d.error) || ('Request failed (' + r.status + ')'));
+  return d;
+}
+const api = (op, body) => fetch('/rclone/api/op/' + op, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then(parse);
+const post = (url, form) => fetch(url, { method: 'POST', body: form }).then(parse);
+const fsOf = () => S.remote + ':';
+const fileUrl = (p, dl) => '/rclone/file?fs=' + encodeURIComponent(fsOf()) + '&path=' + encodeURIComponent(p) + (dl ? '&dl=1' : '');
+
+let toastTimer;
+function toast(msg, err) {
+  let t = document.querySelector('.rc-toast'); if (t) t.remove();
+  t = document.createElement('div'); t.className = 'rc-toast' + (err ? ' err' : ''); t.textContent = msg; t.setAttribute('role', 'status');
+  document.body.appendChild(t); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), err ? 7000 : 3000);
+}
+const fail = (e) => toast(e && e.message ? e.message : String(e), true);
+
+// ----------------------------------------------------------------- helpers ---
+function size(n) { if (n == null || n < 0) return ''; const u = ['B','KiB','MiB','GiB','TiB','PiB']; let i = 0; while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; } return (i ? n.toFixed(n >= 100 ? 0 : 1) : n) + ' ' + u[i]; }
+function date(s) { if (!s) return ''; const d = new Date(s); return isNaN(d) ? '' : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); }
+function hue(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; }
+const ext = (n) => (n.lastIndexOf('.') > 0 ? n.slice(n.lastIndexOf('.') + 1).toLowerCase() : '');
+const base = (p) => p.replace(/\/+$/, '').split('/').pop();
+const parent = (p) => { const i = p.replace(/\/+$/, '').lastIndexOf('/'); return i < 0 ? '' : p.slice(0, i); };
+const join = (d, n) => (d ? d + '/' : '') + n;
+const FOLDER = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/></svg>';
+function icon(it) {
+  if (it.dir) return '<div class="rc-ico" style="--h:42">' + FOLDER + '</div>';
+  const e = ext(it.name); return '<div class="rc-ico" style="--h:' + hue(e || 'file') + '">' + esc((e || 'file').slice(0, 4)) + '</div>';
+}
+const TEXT_EXT = new Set(['txt','md','json','csv','log','xml','yml','yaml','ini','conf','cfg','js','ts','py','html','css','sh','srt','vtt','toml','sql','c','h','cpp','java','go','rs','tex']);
+function previewKind(it) {
+  if (it.dir) return null; const e = ext(it.name);
+  if (it.kind === 'image' && e !== 'tif' && e !== 'tiff') return 'image';
+  if (it.kind === 'video') return ['mp4','m4v','webm','mov','ogv','mkv','3gp'].includes(e) ? 'video' : 'other';
+  if (it.kind === 'audio') return 'audio';
+  if (e === 'pdf') return 'pdf';
+  if (TEXT_EXT.has(e)) return 'text';
+  return 'other';
+}
+
+// ------------------------------------------------------------------ modals ---
+function modal(opts) {
+  return new Promise((resolve) => {
+    const bg = document.createElement('div'); bg.className = 'rc-modal-bg';
+    const m = document.createElement('div'); m.className = 'rc-modal' + (opts.wide ? ' wide' : ''); m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true');
+    m.innerHTML = '<header><span>' + esc(opts.title || '') + '</span><button type="button" aria-label="Close">&times;</button></header><div class="bd"></div><footer></footer>';
+    const bd = m.querySelector('.bd'), ft = m.querySelector('footer');
+    if (typeof opts.body === 'string') bd.innerHTML = opts.body; else if (opts.body) bd.appendChild(opts.body);
+    let done = false;
+    const close = (v) => { if (done) return; done = true; document.removeEventListener('keydown', onKey, true); bg.remove(); if (opts.onClose) opts.onClose(); resolve(v); };
+    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(null); } else if (opts.onKey) opts.onKey(e, close); };
+    document.addEventListener('keydown', onKey, true);
+    (opts.buttons || []).forEach((b) => {
+      const el = document.createElement('button'); el.type = 'button'; el.className = 'ui-btn' + (b.primary ? ' ui-btn-primary' : ''); el.textContent = b.label;
+      el.onclick = async () => { if (b.action) { try { const r = await b.action(m, close); if (r === false) return; } catch (e) { fail(e); return; } } close(b.value === undefined ? true : b.value); };
+      ft.appendChild(el);
+    });
+    if (!(opts.buttons || []).length) ft.remove();
+    m.querySelector('header button').onclick = () => close(null);
+    bg.addEventListener('mousedown', (e) => { if (e.target === bg) close(null); });
+    bg.appendChild(m); document.body.appendChild(bg);
+    if (opts.init) opts.init(m, close);
+    const f = m.querySelector('input:not([type=hidden]),select,textarea'); if (f && !opts.noFocus) f.focus();
+  });
+}
+const confirmBox = (title, text, label) => modal({ title, body: '<p style="white-space:pre-line">' + esc(text) + '</p>', buttons: [{ label: 'Cancel', value: false }, { label: label || 'OK', primary: true, value: true }] });
+async function promptBox(title, label, value) {
+  let out = null;
+  const r = await modal({ title, body: '<div class="rc-row"><label>' + esc(label) + '</label><input type="text" class="ui-input" value="' + esc(value || '') + '"></div>',
+    buttons: [{ label: 'Cancel', value: null }, { label: 'OK', primary: true, action: (m) => { out = m.querySelector('input').value.trim(); } }],
+    init: (m, close) => { const i = m.querySelector('input'); i.select(); i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { out = i.value.trim(); close(true); } }); } });
+  return r ? out : null;
+}
+
+// --------------------------------------------------------- setup / loading ---
+function show(id, on) { $(id).hidden = !on; }
+async function refreshState(quiet) {
+  try { S.st = await fetch('/rclone/api/state').then(parse); } catch (e) { show('rc-loading', false); if (!quiet) fail(e); return; }
+  render();
+}
+function render() {
+  const st = S.st; show('rc-loading', false);
+  const ready = st.running && !st.locked;
+  show('rc-app', ready); show('rc-setup', !ready); show('rc-jobs', ready);
+  if (!ready) {
+    show('rc-locked', st.locked); show('rc-load', !st.locked || S.replace);
+    show('rc-norclone', !st.rclone_found); show('rc-cancel-wrap', !!S.replace && st.configured);
+    const e = $('rc-setup-err'); e.hidden = !st.error || st.locked; e.textContent = st.error || '';
+    return;
+  }
+  S.replace = false;
+  renderRemotes(); syncThumbToggle();
+  if (!S.remote || !st.remotes.some((r) => r.name === S.remote)) {
+    if (st.remotes.length) openRemote(st.remotes[0].name); else { S.remote = null; renderFiles(); renderCrumbs(); }
+  }
+  pollJobs(true);
+}
+function renderRemotes() {
+  const box = $('rc-remotes'); box.innerHTML = '';
+  if (!S.st.remotes.length) box.innerHTML = '<div class="ui-muted" style="padding:.4rem">No remotes yet.</div>';
+  S.st.remotes.forEach((r) => {
+    const d = document.createElement('div'); d.className = 'rc-remote' + (r.name === S.remote ? ' is-active' : '');
+    d.innerHTML = '<span class="rc-badge" style="--h:' + hue(r.type) + '">' + esc(r.type.slice(0, 3)) + '</span><span class="nm" title="' + esc(r.name + ' (' + r.type + ')') + '">' + esc(r.name) + '</span><button class="x" title="Remove this remote from the config" type="button">&times;</button>';
+    d.onclick = () => openRemote(r.name);
+    d.querySelector('.x').onclick = async (ev) => {
+      ev.stopPropagation();
+      if (!(await confirmBox('Remove remote', 'Remove "' + r.name + '" from the rclone config? Your files are not touched.', 'Remove'))) return;
+      try { await api('config_delete', { name: r.name }); toast('Removed ' + r.name); await refreshState(); } catch (e) { fail(e); }
+    };
+    box.appendChild(d);
+  });
+}
+
+$('f-gist').onsubmit = async (e) => { e.preventDefault(); await submitConfig('/rclone/api/config/gist', new FormData(e.target)); };
+$('f-upload').onsubmit = async (e) => { e.preventDefault(); const f = new FormData(e.target); if (!f.get('file') || !f.get('file').size) return fail('Choose a file first.'); await submitConfig('/rclone/api/config/upload', f); };
+$('f-paste').onsubmit = async (e) => { e.preventDefault(); await submitConfig('/rclone/api/config/upload', new FormData(e.target)); };
+$('f-unlock').onsubmit = async (e) => { e.preventDefault(); await submitConfig('/rclone/api/config/unlock', new FormData(e.target)); };
+$('l-new').onclick = async (e) => { e.preventDefault(); await submitConfig('/rclone/api/config/new', new FormData()); };
+$('l-replace').onclick = (e) => { e.preventDefault(); S.replace = true; render(); };
+$('l-cancel').onclick = (e) => { e.preventDefault(); S.replace = false; refreshState(); };
+async function submitConfig(url, form) {
+  show('rc-loading', true); show('rc-setup', false);
+  try { S.st = await post(url, form); S.remote = null; toast('Loaded.'); }
+  catch (e) { fail(e); try { S.st = await fetch('/rclone/api/state').then(parse); } catch (x) {} }
+  render();
+}
+
+// ------------------------------------------------------------- navigation ---
+async function openRemote(name) {
+  S.remote = name; S.hist = []; S.hi = -1; S.info = null; renderRemotes(); $('rc-usage').hidden = true;
+  await go('', true);
+  try {
+    const info = await api('info', { fs: name + ':' }); if (S.remote !== name) return; S.info = info; renderUsage(); updateButtons();
+  } catch (e) { /* optional */ }
+}
+async function go(path, fresh) {
+  path = path.replace(/^\/+|\/+$/g, '');
+  if (!await loadDir(path)) return;
+  if (!fresh) S.hist = S.hist.slice(0, S.hi + 1); else S.hist = [];
+  S.hist.push(path); S.hi = S.hist.length - 1; updateButtons();
+}
+async function loadDir(path, keepSel) {
+  const my = ++S.token;
+  $('rc-files').innerHTML = '<div class="rc-empty"><span class="rc-spin"></span> Loading&hellip;</div>';
+  try {
+    const d = await api('list', { fs: fsOf(), remote: path });
+    if (my !== S.token) return false;
+    S.items = d.items; S.path = path; if (!keepSel) S.sel.clear(); S.filter = ''; $('rc-filter').value = '';
+    renderCrumbs(); renderFiles(); return true;
+  } catch (e) { if (my === S.token) { $('rc-files').innerHTML = '<div class="rc-empty" style="color:#dc2626">' + esc(e.message) + '</div>'; renderCrumbs(); fail(e); } return false; }
+}
+const reload = () => loadDir(S.path, true);
+function renderCrumbs() {
+  const c = $('rc-crumbs'); c.innerHTML = '';
+  if (!S.remote) return;
+  const add = (label, p) => { const a = document.createElement('a'); a.textContent = label; a.onclick = () => go(p); c.appendChild(a); };
+  add(S.remote + ':', '');
+  let acc = ''; S.path.split('/').filter(Boolean).forEach((seg) => { acc = join(acc, seg); const s = document.createElement('span'); s.className = 'sep'; s.textContent = '/'; c.appendChild(s); add(seg, acc); });
+  $('rc-pathin').value = S.path;
+}
+function renderUsage() {
+  const a = (S.info && S.info.about) || {}, box = $('rc-usage');
+  if (a.total == null && a.used == null) { box.hidden = true; return; }
+  let h = '';
+  if (a.total) h += '<div class="rc-bar"><i style="width:' + Math.min(100, (a.used || 0) / a.total * 100) + '%"></i></div>';
+  h += (a.used != null ? size(a.used) + ' used' : '') + (a.total ? ' of ' + size(a.total) : '') + (a.free != null ? '<br>' + size(a.free) + ' free' : '') + (a.trashed ? '<br>' + size(a.trashed) + ' in trash' : '');
+  box.innerHTML = h; box.hidden = false;
+}
+
+// ------------------------------------------------------------- file list ---
+function visible() {
+  const f = S.filter.toLowerCase();
+  let a = S.items.filter((i) => !f || i.name.toLowerCase().includes(f));
+  const k = S.sortKey, d = S.sortDir;
+  a.sort((x, y) => {
+    if (x.dir !== y.dir) return x.dir ? -1 : 1;
+    let r = 0;
+    if (k === 'date') r = (x.mtime || '').localeCompare(y.mtime || '');
+    else if (k === 'size') r = (x.size || 0) - (y.size || 0);
+    if (!r) r = x.name.localeCompare(y.name, undefined, { numeric: true, sensitivity: 'base' });
+    return r * d;
+  });
+  return a;
+}
+function thumbUrl(it) { return '/rclone/thumb?fs=' + encodeURIComponent(fsOf()) + '&path=' + encodeURIComponent(it.path) + '&s=' + it.size + '&m=' + encodeURIComponent(it.mtime || ''); }
+const thumbsOn = () => !!(S.st && S.st.thumbnails) && localStorage.rcThumbs === '1';  // off until you tick the checkbox
+function syncThumbToggle() {
+  const t = $('rc-thumbs'), off = !(S.st && S.st.thumbnails);
+  t.checked = thumbsOn(); t.disabled = off; $('rc-thumbs-wrap').title = off ? 'Disabled on the server (RCLONE_THUMBNAILS=false)' : 'Off by default. Tick to show thumbnails (the server generates them when shown).';
+}
+$('rc-thumbs').onchange = (e) => { localStorage.rcThumbs = e.target.checked ? '1' : '0'; renderFiles(); };
+function renderFiles() {
+  const box = $('rc-files'); const list = visible(); S.vis = list;
+  $('rc-count').textContent = S.remote ? (list.length + (list.length === 1 ? ' item' : ' items') + (S.sel.size ? ' · ' + S.sel.size + ' selected' : '')) : '';
+  box.className = S.view === 'list' ? 'rc-list' : 'rc-grid'; box.classList.toggle('rc-selmode', S.sel.size > 0);
+  $('v-grid').classList.toggle('is-active', S.view !== 'list'); $('v-list').classList.toggle('is-active', S.view === 'list');
+  box.innerHTML = '';
+  if (!list.length) { box.className = ''; box.innerHTML = '<div class="rc-empty">' + (S.remote ? (S.items.length ? 'Nothing matches the filter.' : 'This folder is empty.<br>Drop files here to upload.') : 'Add a remote to get started.') + '</div>'; updateButtons(); return; }
+  const frag = document.createDocumentFragment();
+  list.forEach((it, idx) => {
+    const d = document.createElement('div'); d.className = 'rc-item' + (S.sel.has(it.path) ? ' is-sel' : ''); d.dataset.i = idx; d.title = it.name;
+    let thumb = '<div class="rc-thumb">' + icon(it);
+    if (it.kind && thumbsOn()) thumb += '<img loading="lazy" alt="" src="' + esc(thumbUrl(it)) + '">' + (it.kind === 'video' ? '<span class="rc-play">&#9654;</span>' : '');
+    thumb += '</div>';
+    d.innerHTML = '<input type="checkbox" class="rc-check" aria-label="Select ' + esc(it.name) + '"' + (S.sel.has(it.path) ? ' checked' : '') + '>' + thumb +
+      '<div class="rc-meta"><div class="rc-name">' + esc(it.name) + '</div><div class="rc-sub">' + (it.dir ? 'Folder' : esc(size(it.size))) + '</div><div class="rc-sub">' + esc(date(it.mtime)) + '</div></div>';
+    const img = d.querySelector('img'); if (img) { img.onerror = () => img.remove(); img.onload = () => { const i = d.querySelector('.rc-ico'); if (i) i.style.display = 'none'; }; }
+    frag.appendChild(d);
+  });
+  box.appendChild(frag); updateButtons();
+}
+$('rc-files').addEventListener('click', (e) => {
+  const d = e.target.closest('.rc-item'); if (!d) return; const it = S.vis[+d.dataset.i];
+  if (e.target.classList.contains('rc-check') || e.ctrlKey || e.metaKey || S.sel.size) { toggle(it.path, d, e.shiftKey); return; }
+  open(it);
+});
+let lastIdx = -1;
+function toggle(path, el, range) {
+  const idx = +el.dataset.i;
+  if (range && lastIdx >= 0) { const [a, b] = [Math.min(idx, lastIdx), Math.max(idx, lastIdx)]; for (let i = a; i <= b; i++) S.sel.add(S.vis[i].path); }
+  else if (S.sel.has(path)) S.sel.delete(path); else S.sel.add(path);
+  lastIdx = idx; renderFiles();
+}
+$('rc-selall').onchange = (e) => { S.sel.clear(); if (e.target.checked) visible().forEach((i) => S.sel.add(i.path)); renderFiles(); };
+$('rc-filter').oninput = (e) => { S.filter = e.target.value; renderFiles(); };
+$('rc-sort').value = S.sortKey; $('b-sortdir').textContent = S.sortDir > 0 ? '↑' : '↓';
+$('rc-sort').onchange = (e) => { S.sortKey = localStorage.rcSortKey = e.target.value; renderFiles(); };
+$('b-sortdir').onclick = (e) => { S.sortDir = -S.sortDir; localStorage.rcSortDir = S.sortDir; e.target.textContent = S.sortDir > 0 ? '↑' : '↓'; renderFiles(); };
+$('v-grid').onclick = () => { S.view = localStorage.rcView = 'grid'; renderFiles(); };
+$('v-list').onclick = () => { S.view = localStorage.rcView = 'list'; renderFiles(); };
+$('b-back').onclick = async () => { if (S.hi > 0 && await loadDir(S.hist[S.hi - 1])) { S.hi--; updateButtons(); } };
+$('b-fwd').onclick = async () => { if (S.hi < S.hist.length - 1 && await loadDir(S.hist[S.hi + 1])) { S.hi++; updateButtons(); } };
+$('b-up').onclick = () => { if (S.path) go(parent(S.path)); };
+$('b-refresh').onclick = reload;
+$('b-editpath').onclick = () => { const i = $('rc-pathin'), editing = i.hidden; i.hidden = !editing; $('rc-crumbs').hidden = editing; if (editing) { i.focus(); i.select(); } };
+$('rc-pathin').addEventListener('keydown', (e) => { if (e.key === 'Enter') { go(e.target.value); e.target.hidden = true; $('rc-crumbs').hidden = false; } });
+
+// --------------------------------------------------------------- actions ---
+function selected() { return S.items.filter((i) => S.sel.has(i.path)); }
+function updateButtons() {
+  const has = !!S.remote, sel = selected(), one = sel.length === 1, clip = load('rcClip'), sync = load('rcSync');
+  $('b-back').disabled = S.hi <= 0; $('b-fwd').disabled = S.hi >= S.hist.length - 1; $('b-up').disabled = !S.path;
+  const set = (id, on, title) => { const b = $(id); b.disabled = !on; if (title !== undefined) b.title = title; };
+  set('a-newfolder', has); set('a-upload', has);
+  set('a-download', !BLOCK && sel.length > 0, BLOCK ? 'Downloads are blocked on this server' : '');
+  set('a-copy', sel.length > 0); set('a-cut', sel.length > 0); set('a-paste', has && !!clip);
+  set('a-rename', one); set('a-delete', sel.length > 0);
+  set('a-link', one && !!(S.info && S.info.features.PublicLink), S.info && S.info.features.PublicLink ? '' : 'This remote can\'t make public links');
+  set('a-size', has); set('a-syncsel', has);
+  set('a-restream', one && sel[0].kind === 'video', 'Select one video to restream it');
+  set('a-sync', has && !!sync, sync ? 'Make "' + (sync.fs + sync.remote) + '" and this folder identical (this folder changes)' : 'Choose a sync source first');
+  $('rc-selall').checked = sel.length > 0 && sel.length === visible().length;
+  $('rc-count').textContent = S.remote ? (S.vis ? S.vis.length : 0) + ' items' + (S.sel.size ? ' · ' + S.sel.size + ' selected' : '') : '';
+}
+const targets = (items) => items.map((i) => i.path);
+$('a-newfolder').onclick = async () => {
+  const n = await promptBox('New folder', 'Folder name', ''); if (!n) return;
+  try { await api('mkdir', { fs: fsOf(), remote: join(S.path, n) }); await reload(); } catch (e) { fail(e); }
+};
+$('a-upload').onclick = () => $('rc-fileinput').click();
+$('rc-fileinput').onchange = (e) => { uploadFiles([...e.target.files]); e.target.value = ''; };
+$('a-download').onclick = () => {
+  const sel = selected(); if (!sel.length) return;
+  if (sel.length === 1 && !sel[0].dir) { const a = document.createElement('a'); a.href = fileUrl(sel[0].path, true); a.download = sel[0].name; document.body.appendChild(a); a.click(); a.remove(); return; }
+  const f = $('rc-zipform'); f.fs.value = fsOf(); f.items.value = JSON.stringify(sel.map((i) => ({ p: i.path, d: i.dir }))); f.submit(); toast('Preparing ZIP…');
+};
+$('a-copy').onclick = () => { const s = selected(); save('rcClip', { type: 'copy', fs: fsOf(), paths: targets(s) }); toast(s.length + ' copied'); updateButtons(); };
+$('a-cut').onclick = () => { const s = selected(); save('rcClip', { type: 'cut', fs: fsOf(), paths: targets(s) }); toast(s.length + ' cut'); updateButtons(); };
+$('a-paste').onclick = async () => {
+  const c = load('rcClip'); if (!c) return; let ok = 0;
+  for (const p of c.paths) {
+    try { await api(c.type === 'cut' ? 'move' : 'copy', { src: { fs: c.fs, remote: p }, dst: { fs: fsOf(), remote: S.path } }); ok++; } catch (e) { fail(e); }
+  }
+  if (c.type === 'cut') save('rcClip', null);
+  if (ok) { toast('Started ' + ok + ' transfer' + (ok > 1 ? 's' : '')); openJobs(true); pollJobs(true); } updateButtons();
+};
+$('a-rename').onclick = async () => {
+  const it = selected()[0]; if (!it) return; const n = await promptBox('Rename', 'New name', it.name); if (!n || n === it.name) return;
+  try { await api('rename', { fs: fsOf(), remote: it.path, newName: n }); S.sel.clear(); pollJobs(true); setTimeout(reload, 600); } catch (e) { fail(e); }
+};
+$('a-delete').onclick = async () => {
+  const sel = selected(); if (!sel.length) return;
+  const text = sel.length === 1 ? 'Delete "' + sel[0].name + '"' + (sel[0].dir ? ' and everything inside it' : '') + '? This can\'t be undone (some clouds keep a trash).' : 'Delete ' + sel.length + ' items? Folders are deleted with everything inside. This can\'t be undone.';
+  if (!(await confirmBox('Delete', text, 'Delete'))) return;
+  try { const r = await api('delete', { fs: fsOf(), items: sel.map((i) => ({ remote: i.path, dir: i.dir })) }); toast('Deleted ' + r.deleted); S.sel.clear(); } catch (e) { fail(e); }
+  await reload();
+};
+$('a-link').onclick = async () => {
+  const it = selected()[0]; if (!it) return;
+  try { const r = await api('publiclink', { fs: fsOf(), remote: it.path });
+    await modal({ title: 'Public link', body: '<p class="ui-muted mb-2">Anyone with this link can open the file.</p><input class="ui-input w-full" readonly value="' + esc(r.url) + '">', buttons: [{ label: 'Copy', primary: true, action: async (m) => { m.querySelector('input').select(); try { await navigator.clipboard.writeText(r.url); toast('Copied'); } catch (e) { document.execCommand('copy'); } return false; } }, { label: 'Close' }] });
+  } catch (e) { fail(e); }
+};
+$('a-size').onclick = async () => {
+  const it = selected()[0]; const p = it && it.dir ? it.path : S.path; toast('Counting…');
+  try { const r = await api('size', { fs: fsOf(), remote: p }); toast((p ? base(p) : S.remote + ':') + ': ' + r.count + ' files, ' + size(r.bytes)); } catch (e) { fail(e); }
+};
+$('a-syncsel').onclick = () => {
+  const it = selected(); const p = it.length === 1 && it[0].dir ? it[0].path : S.path;
+  save('rcSync', { fs: fsOf(), remote: p }); toast('Sync source: ' + fsOf() + p); updateButtons();
+};
+$('a-sync').onclick = async () => {
+  const src = load('rcSync'); if (!src) return; const dst = { fs: fsOf(), remote: S.path };
+  if (!(await confirmBox('Sync', 'Make ' + dst.fs + dst.remote + ' identical to ' + src.fs + src.remote + '?\nFiles that only exist in the destination will be DELETED.', 'Sync'))) return;
+  try { await api('sync', { src, dst }); save('rcSync', null); toast('Sync started'); openJobs(true); pollJobs(true); updateButtons(); } catch (e) { fail(e); }
+};
+// Restream a cloud video straight from here (same settings/storage as the Restream tab)
+async function restreamModal(it) {
+  const src = fsOf() + it.path; let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('tgrestream.v1') || '{}'); } catch (e) {}
+  const body = document.createElement('div');
+  body.innerHTML = '<p class="ui-muted mb-2" style="word-break:break-all">Send <b>' + esc(src) + '</b> unchanged (video and audio copied) to an RTMP server.</p>' +
+    '<div class="rc-row"><label>RTMP address</label><input type="text" id="rs-rtmp" class="ui-input" placeholder="rtmp://a.rtmp.youtube.com/live2" spellcheck="false" autocapitalize="off" value="' + esc(saved.rtmp || '') + '"></div>' +
+    '<div class="rc-row"><label>Stream key</label><input type="password" id="rs-key" class="ui-input" spellcheck="false" autocapitalize="off" value="' + esc(saved.key || '') + '"><small>Optional if the key is part of the address.</small></div>' +
+    '<div class="rc-row"><label><input type="checkbox" id="rs-loop"> Repeat the video until I stop it</label></div>' +
+    '<div class="rc-row"><label><input type="checkbox" id="rs-aac"> Convert the audio to AAC</label><small>Leave off to copy the audio untouched. Turn on only if the server rejects it (RTMP wants AAC or MP3).</small></div>' +
+    '<p class="ui-muted"><a class="ui-link" href="/restream" target="_blank" rel="noopener">Open the Restream tab</a> to watch or stop your streams.</p>';
+  await modal({ title: 'Restream', body, buttons: [{ label: 'Cancel', value: false }, { label: 'Start streaming', primary: true, action: async (m) => {
+    const rtmp = m.querySelector('#rs-rtmp').value.trim(), key = m.querySelector('#rs-key').value.trim();
+    await api_restream({ kind: 'rclone', source: src, rtmp, key, loop: m.querySelector('#rs-loop').checked, aac: m.querySelector('#rs-aac').checked, realtime: true, reconnect: true, retry: true });
+    try { localStorage.setItem('tgrestream.v1', JSON.stringify({ rtmp, key, remember: true })); } catch (e) {}
+    toast('Streaming started. Follow it in the Restream tab.');
+  } }] });
+}
+const api_restream = (b) => fetch('/restream/api/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(parse);
+$('a-restream').onclick = () => { const it = selected()[0]; if (it) restreamModal(it); };
+$('b-addremote').onclick = addRemote;
+$('b-config').onclick = configModal;
+
+// drag & drop upload
+const fz = $('rc-files');
+['dragenter', 'dragover'].forEach((ev) => fz.addEventListener(ev, (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); fz.classList.add('rc-drop'); } }));
+['dragleave', 'drop'].forEach((ev) => fz.addEventListener(ev, () => fz.classList.remove('rc-drop')));
+fz.addEventListener('drop', (e) => { if (e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); uploadFiles([...e.dataTransfer.files]); } });
+
+// ---------------------------------------------------------------- uploads ---
+function uploadFiles(files) {
+  if (!S.remote || !files.length) return;
+  const fs = fsOf(), dir = S.path;
+  files.forEach((file) => {
+    const u = { name: file.name, loaded: 0, total: file.size, state: 'running', xhr: new XMLHttpRequest(), dir: fs + dir };
+    S.uploads.unshift(u);
+    const fd = new FormData(); fd.append('file', file, file.name);
+    u.xhr.open('POST', '/rclone/upload?fs=' + encodeURIComponent(fs) + '&dir=' + encodeURIComponent(dir));
+    u.xhr.upload.onprogress = (e) => { u.loaded = e.loaded; u.total = e.total || u.total; renderJobs(); };
+    u.xhr.onload = () => { if (u.xhr.status < 300) { u.state = 'done'; u.loaded = u.total; if (S.remote + ':' === fs && S.path === dir) reload(); } else { u.state = 'failed'; try { u.error = JSON.parse(u.xhr.responseText).error; } catch (e) { u.error = 'HTTP ' + u.xhr.status; } } renderJobs(); };
+    u.xhr.onerror = () => { u.state = 'failed'; u.error = 'Network error'; renderJobs(); };
+    u.xhr.onabort = () => { u.state = 'stopped'; renderJobs(); };
+    u.xhr.send(fd);
+  });
+  openJobs(true); renderJobs();
+}
+
+// ----------------------------------------------------------------- jobs ---
+function openJobs(on) { S.jobsOpen = on === undefined ? !S.jobsOpen : on; $('rc-jobs-panel').hidden = !S.jobsOpen; renderJobs(); }
+$('rc-jobs-btn').onclick = () => openJobs();
+async function pollJobs(now) {
+  clearTimeout(S.pollTimer);
+  const tick = async () => {
+    try { S.jobs = (await api('jobs')).jobs; } catch (e) { S.jobs = S.jobs || []; }
+    const running = S.jobs.filter((j) => j.state === 'running').length;
+    if (S.prevRunning > running) reload();
+    S.prevRunning = running; renderJobs();
+    if (running || S.uploads.some((u) => u.state === 'running')) S.pollTimer = setTimeout(tick, 1500);
+  };
+  if (now) await tick(); else S.pollTimer = setTimeout(tick, 1500);
+}
+const KIND = { copy: 'Copy', move: 'Move', sync: 'Sync' };
+function renderJobs() {
+  const jobs = S.jobs || [], running = jobs.filter((j) => j.state === 'running').length + S.uploads.filter((u) => u.state === 'running').length;
+  $('rc-jobs-btn').innerHTML = 'Transfers' + (running ? ' <span class="rc-spin" style="border-top-color:#fff"></span> ' + running : '');
+  const p = $('rc-jobs-panel'); if (p.hidden) return;
+  if (!jobs.length && !S.uploads.length) { p.innerHTML = '<div class="rc-job ui-muted">No transfers yet.</div>'; return; }
+  let h = '<div class="rc-job" style="display:flex;justify-content:space-between"><b>Transfers</b><a href="#" class="ui-link" id="j-clear">Clear finished</a></div>';
+  S.uploads.forEach((u, i) => {
+    const pct = u.total ? Math.round(u.loaded / u.total * 100) : 0;
+    h += '<div class="rc-job"><div class="t"><span>Upload · ' + esc(u.name) + '</span>' + (u.state === 'running' ? '<a href="#" class="ui-link" data-ustop="' + i + '">Cancel</a>' : '<span class="st-' + u.state + '">' + u.state + '</span>') + '</div>' +
+      '<div class="ui-muted">to ' + esc(u.dir) + (u.error ? ' · ' + esc(u.error) : '') + '</div>' + (u.state === 'running' ? '<div class="rc-bar"><i style="width:' + pct + '%"></i></div><div class="ui-muted">' + size(u.loaded) + ' / ' + size(u.total) + ' · ' + pct + '%</div>' : '') + '</div>';
+  });
+  jobs.forEach((j) => {
+    const pct = j.totalBytes ? Math.min(100, Math.round(j.bytes / j.totalBytes * 100)) : (j.state === 'done' ? 100 : 0);
+    h += '<div class="rc-job"><div class="t"><span>' + KIND[j.kind] + ' · ' + esc(base(j.src.remote) || j.src.fs) + '</span>' + (j.state === 'running' ? '<a href="#" class="ui-link" data-stop="' + j.id + '">Stop</a>' : '<span class="st-' + j.state + '">' + j.state + '</span>') + '</div>' +
+      '<div class="ui-muted">' + esc(j.src.fs + j.src.remote) + ' → ' + esc(j.dst.fs + j.dst.remote) + '</div>' +
+      (j.error ? '<div class="st-failed">' + esc(j.error) + '</div>' : '') +
+      '<div class="rc-bar"><i style="width:' + pct + '%"></i></div><div class="ui-muted">' + size(j.bytes) + (j.totalBytes ? ' / ' + size(j.totalBytes) : '') + ' · ' + j.transfers + (j.totalTransfers ? '/' + j.totalTransfers : '') + ' files' + (j.state === 'running' && j.speed ? ' · ' + size(j.speed) + '/s' : '') + '</div></div>';
+  });
+  p.innerHTML = h;
+  p.querySelectorAll('[data-stop]').forEach((a) => a.onclick = async (e) => { e.preventDefault(); try { await api('job_stop', { id: +a.dataset.stop }); pollJobs(true); } catch (x) { fail(x); } });
+  p.querySelectorAll('[data-ustop]').forEach((a) => a.onclick = (e) => { e.preventDefault(); S.uploads[+a.dataset.ustop].xhr.abort(); });
+  const c = $('j-clear'); if (c) c.onclick = async (e) => { e.preventDefault(); S.uploads = S.uploads.filter((u) => u.state === 'running'); try { await api('job_clear'); } catch (x) {} pollJobs(true); };
+}
+
+// -------------------------------------------------------------- preview ---
+function open(it) {
+  if (it.dir) { go(it.path); return; }
+  const kinds = visible().filter((i) => { const k = previewKind(i); return k && k !== 'other'; });
+  const idx = kinds.findIndex((i) => i.path === it.path);
+  if (previewKind(it) === 'other') { if (!BLOCK) { const a = document.createElement('a'); a.href = fileUrl(it.path, true); a.download = it.name; document.body.appendChild(a); a.click(); a.remove(); } else toast('Downloads are blocked on this server', true); return; }
+  let cur = idx;
+  const body = document.createElement('div');
+  const draw = async (it2) => {
+    const k = previewKind(it2), box = document.createElement('div'); box.className = 'rc-preview'; const url = fileUrl(it2.path);
+    body.innerHTML = '';
+    if (BLOCK) box.innerHTML = '<div style="color:#fff;padding:2rem">Downloads and previews are blocked on this server.</div>';
+    else if (k === 'image') box.innerHTML = '<img alt="" src="' + esc(url) + '">';
+    else if (k === 'video') box.innerHTML = '<video controls autoplay playsinline src="' + esc(url) + '"></video>';
+    else if (k === 'audio') box.innerHTML = '<audio controls autoplay src="' + esc(url) + '"></audio>';
+    else if (k === 'pdf') box.innerHTML = '<iframe src="' + esc(url) + '"></iframe>';
+    else if (k === 'text') { box.innerHTML = '<pre>Loading…</pre>'; fetch(url, { headers: { Range: 'bytes=0-1048575' } }).then((r) => r.text()).then((t) => { box.firstChild.textContent = t; }).catch(() => { box.firstChild.textContent = 'Could not load the file.'; }); }
+    body.appendChild(box);
+    const meta = document.createElement('div'); meta.className = 'ui-muted'; meta.style.marginTop = '.5rem'; meta.textContent = size(it2.size) + (it2.mtime ? ' · ' + date(it2.mtime) : '') + (kinds.length > 1 ? '  ·  ← → to browse' : ''); body.appendChild(meta);
+    const t = ttl.querySelector('span'); if (t) t.textContent = it2.name;
+  };
+  let ttl;
+  const step = (d, close) => { cur = (cur + d + kinds.length) % kinds.length; draw(kinds[cur]); };
+  modal({ title: it.name, wide: true, body, noFocus: true,
+    buttons: [{ label: 'Close', value: null }].concat(it.kind === 'video' ? [{ label: 'Restream', action: () => { const v = kinds[cur]; if (v.kind !== 'video') { toast('Restream needs a video', true); return false; } setTimeout(() => restreamModal(v), 0); } }] : []).concat(BLOCK ? [] : [{ label: 'Download', primary: true, action: () => { const a = document.createElement('a'); a.href = fileUrl(kinds[cur].path, true); a.download = kinds[cur].name; document.body.appendChild(a); a.click(); a.remove(); return false; } }]),
+    onKey: (e, close) => { if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return; if (e.key === 'ArrowRight') { e.preventDefault(); step(1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); } },
+    init: (m) => { ttl = m.querySelector('header'); draw(kinds[cur]); },
+    onClose: () => { body.innerHTML = ''; } });
+}
+
+// ------------------------------------------------------- add remote form ---
+function provMatch(spec, val) {
+  if (!spec) return true; const list = spec.split(','); const neg = spec[0] === '!';
+  if (neg) return !list.map((s) => s.replace(/^!/, '')).includes(val);
+  return list.includes(val);
+}
+async function addRemote() {
+  let providers;
+  try { providers = (await api('providers')).providers; } catch (e) { return fail(e); }
+  const params = {}; let prov = providers.find((p) => p.Name === 's3') || providers[0];
+  const body = document.createElement('div');
+  const draw = () => {
+    const oauth = prov.Options.some((o) => o.Name === 'client_id') && prov.Options.some((o) => o.Name === 'client_secret');
+    let h = '<div class="rc-row"><label>Name</label><input type="text" id="ar-name" class="ui-input" placeholder="e.g. mystorage" value="' + esc(params.__name || '') + '"></div>' +
+      '<div class="rc-row"><label>Provider</label><select id="ar-prov" class="ui-select">' + providers.map((p) => '<option value="' + esc(p.Name) + '"' + (p === prov ? ' selected' : '') + '>' + esc(p.Description) + '</option>').join('') + '</select></div>';
+    const pval = params.provider !== undefined ? params.provider : (((prov.Options.find((o) => o.Name === 'provider') || {}).Examples || [])[0] || {}).Value;
+    prov.Options.forEach((o) => {
+      if (o.Name === 'provider' && !o.Examples.length) return;
+      if (o.Provider && !provMatch(o.Provider, pval)) return;
+      if (o.Advanced && !o.Provider) return;
+      const id = 'ar-o-' + o.Name, v = params[o.Name]; const lab = esc(o.Help) + (o.Required ? ' <b style="color:#dc2626">*</b>' : '');
+      if (o.Type === 'bool') h += '<div class="rc-row"><label><input type="checkbox" id="' + id + '"' + ((v !== undefined ? v : (o.Default === true)) ? ' checked' : '') + '> ' + esc(o.Name) + '</label><small>' + lab + '</small></div>';
+      else {
+        const dl = o.Examples.length ? ' list="' + id + '-l"' : '';
+        h += '<div class="rc-row"><label>' + esc(o.Name) + '</label><input type="' + (o.IsPassword ? 'password' : 'text') + '" id="' + id + '" class="ui-input"' + dl + ' placeholder="' + esc(o.DefaultStr || '') + '" value="' + esc(v !== undefined ? v : '') + '" autocomplete="off"><small>' + lab + '</small>' +
+          (o.Examples.length ? '<datalist id="' + id + '-l">' + o.Examples.map((x) => '<option value="' + esc(x.Value) + '">' + esc(x.Help || '') + '</option>').join('') + '</datalist>' : '') + '</div>';
+      }
+    });
+    if (oauth) h += '<div class="rc-row"><label>token (OAuth login)</label><input type="text" id="ar-token" class="ui-input" value="' + esc(params.token || '') + '" placeholder=\'{"access_token":"…"}\' autocomplete="off"><small>This provider needs a browser login, which the server can\'t do. On your own computer run <code>rclone authorize "' + esc(prov.Name) + '"</code> and paste the result here. Or just add it there and load your rclone.conf.</small></div>';
+    body.innerHTML = h;
+    body.querySelector('#ar-prov').onchange = (e) => { collect(); prov = providers.find((p) => p.Name === e.target.value); Object.keys(params).forEach((k) => { if (k !== '__name') delete params[k]; }); draw(); };
+    const pr = body.querySelector('#ar-o-provider'); if (pr) pr.addEventListener('change', () => { collect(); draw(); });
+  };
+  const collect = () => {
+    const n = body.querySelector('#ar-name'); if (n) params.__name = n.value;
+    prov.Options.forEach((o) => { const el = body.querySelector('#ar-o-' + o.Name); if (!el) return; params[o.Name] = o.Type === 'bool' ? el.checked : el.value; });
+    const t = body.querySelector('#ar-token'); if (t) params.token = t.value.trim();
+  };
+  draw();
+  await modal({ title: 'Add remote', body, buttons: [{ label: 'Cancel', value: false }, { label: 'Add', primary: true, action: async () => {
+    collect(); const name = (params.__name || '').trim(); if (!name) { fail(new Error('Give the remote a name.')); return false; }
+    const p = {}; Object.keys(params).forEach((k) => { if (k !== '__name' && params[k] !== '' && params[k] !== undefined) p[k] = params[k]; });
+    // only send checkboxes that differ from the default
+    prov.Options.forEach((o) => { if (o.Type === 'bool' && p[o.Name] === (o.Default === true)) delete p[o.Name]; });
+    await api('config_create', { name, type: prov.Name, parameters: p }); toast('Added ' + name); await refreshState(); S.remote = name; renderRemotes(); openRemote(name);
+  } }] });
+}
+
+// ----------------------------------------------------------- config modal ---
+async function configModal() {
+  await refreshState(true);
+  const st = S.st, body = document.createElement('div');
+  const origin = { gist: 'a GitHub gist', upload: 'an upload', env: 'RCLONE_GIST_URL', empty: 'a new empty config' }[st.origin] || 'a saved file';
+  let h = '<p>Loaded from <b>' + esc(origin) + '</b>' + (st.gist_url ? ': <code>' + esc(st.gist_url) + '</code>' : '') + '.</p>';
+  if (st.persist_error) h += '<p style="color:#d97706">It could not be saved to disk (' + esc(st.persist_error) + '), so it will be lost on restart.</p>';
+  if (st.hidden.length) h += '<p class="mt-2 ui-muted">Hidden remotes (they would expose the server itself):</p><ul class="ui-muted" style="margin-left:1.2rem;list-style:disc">' + st.hidden.map((x) => '<li><code>' + esc(x.name) + '</code>: ' + esc(x.reason) + '</li>').join('') + '</ul>';
+  body.innerHTML = h;
+  const btns = [{ label: 'Close', value: null }];
+  if (st.gist_url) btns.push({ label: 'Fetch gist again', action: async () => { S.st = await post('/rclone/api/config/refetch', new FormData()); toast('Reloaded from the gist'); render(); } });
+  btns.push({ label: 'Load a different config', action: () => { S.replace = true; S.st.running = false; render(); } });
+  btns.push({ label: 'Remove config', action: async () => { if (!(await confirmBox('Remove config', 'Delete the saved rclone.conf from the server? Your cloud files are not touched.', 'Remove'))) return false; S.st = await post('/rclone/api/config/clear', new FormData()); S.remote = null; render(); } });
+  await modal({ title: 'rclone.conf', body, buttons: btns });
+}
+
+document.addEventListener('keydown', (e) => { if (e.key === 'F5' || document.querySelector('.rc-modal-bg') || /INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || '')) return; if (e.key === 'Delete' && S.sel.size) $('a-delete').click(); if (e.key === 'Backspace' && S.path) { e.preventDefault(); go(parent(S.path)); } });
+refreshState();
+})();
+</script>
+{% endraw %}
+{% endif %}
+
+{% include 'footer.html' %}

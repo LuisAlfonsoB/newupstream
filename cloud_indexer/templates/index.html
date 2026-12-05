@@ -1,0 +1,194 @@
+{% include 'header.html' %} {% from '_cards.html' import cards %} {% block javascript %}
+<script type="text/javascript">
+	{% include "./js/filesaver.min.js" %}
+    {% include "./js/playlist.js" %}
+
+</script>
+{% endblock %}
+
+<div class="mx-auto max-w-screen-xl px-3">
+
+<!-- Title + search -->
+<div class="ui-hero">
+    <a class="ui-hero-title" href="javascript:window.location.href=window.location.href">
+        <img src="{{logo}}" alt="">
+        <span>{{name}}</span>
+    </a>
+    <form style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
+        <div class="ui-search">
+            <input name="search" id="search" value="{% if search %}{{search}}{% endif %}" type="text" placeholder="Search this source  ( / )" autocomplete="off">
+            <button title="Search this source" aria-label="Search this source">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+            </button>
+        </div>
+        <button type="submit" formaction="/search" class="ui-btn" title="Search every source and group the results">All sources</button>
+    </form>
+</div>
+
+{% if item_list %}
+
+<!-- Toolbar: filters button, count, switches, columns -->
+<div class="ui-toolbar">
+    <button type="button" id="filters-btn" class="ui-btn" aria-expanded="{% if type_filter or before %}true{% else %}false{% endif %}" aria-controls="filters-panel">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5h18M6 12h12M10 19h4"/></svg>
+        Filters &amp; sort{% if type_filter or before %} &bull;{% endif %}
+    </button>
+    <span class="ui-muted"><span id="shown-count">{{item_list|length}}</span> of <span id="total-count">{{item_list|length}}</span> items</span>
+    <label class="ui-switch" title="Pick several cards to make a playlist or ZIP (S)"><input type="checkbox" id="select-toggle"> Select</label>
+    <label class="ui-switch" title="Hide messages that have no picture or video"><input type="checkbox" id="hide-text-toggle"> Hide text-only</label>
+    <label class="ui-switch" title="Load the next page when you reach the bottom"><input type="checkbox" id="infinite-toggle" checked> Infinite scroll</label>
+    <span class="grow"></span>
+    <div class="ui-seg" role="group" aria-label="Columns per row">
+        <span class="ui-seg-label">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v4H4zM14 15h6v4h-6z"/></svg>
+            Columns
+        </span>
+        <button type="button" data-n="0" onclick="setPerRow(0)" class="per-row-btn">Auto</button>
+        {% for n in range(1, 7) %}<button type="button" data-n="{{n}}" onclick="setPerRow({{n}})" class="per-row-btn">{{n}}</button>{% endfor %}
+    </div>
+</div>
+
+<div id="filters-panel" class="ui-panel" {% if not (type_filter or before) %}hidden{% endif %}>
+    <!-- Whole-channel filters (handled by Telegram search) -->
+    <form method="get" class="ui-field-row">
+        {% if search %}<input type="hidden" name="search" value="{{search}}">{% endif %}
+        <label class="ui-field">Type
+            <select name="type" class="ui-select">
+                <option value="">All</option>
+                {% for t in ['video','photo','audio','document'] %}<option value="{{t}}" {% if type_filter == t %}selected{% endif %}>{{t|capitalize}}</option>{% endfor %}
+            </select>
+        </label>
+        <label class="ui-field">Before <input type="date" name="before" value="{{before}}" class="ui-input"></label>
+        <button class="ui-btn ui-btn-primary">Apply</button>
+        {% if type_filter or before %}<a href="?{% if search %}search={{search|urlencode}}{% endif %}" class="ui-btn">Clear</a>{% endif %}
+        <span class="ui-muted">Searches the whole channel.</span>
+    </form>
+    <!-- Sort / filter the cards on this page -->
+    <div class="ui-field-row">
+        <label class="ui-field">Sort (loaded items)
+            <select id="f-sort" onchange="applyView()" class="ui-select">
+                <option value="default">Telegram order</option>
+                <option value="date-desc">Newest</option>
+                <option value="date-asc">Oldest</option>
+                <option value="size-desc">Largest</option>
+                <option value="size-asc">Smallest</option>
+                <option value="dur-desc">Longest</option>
+                <option value="dur-asc">Shortest</option>
+            </select>
+        </label>
+        <label class="ui-field">Min size <input id="f-size" type="number" min="0" step="any" placeholder="MB" oninput="applyView()" class="ui-input" style="width:6rem"></label>
+        <label class="ui-field">Min length <input id="f-dur" type="number" min="0" step="any" placeholder="min" oninput="applyView()" class="ui-input" style="width:6rem"></label>
+        <span class="ui-muted">Works on the items loaded so far.</span>
+    </div>
+</div>
+
+<div id="items" class="ui-grid">
+    {{ cards(item_list, block_downloads, m3u_option) }}
+</div>
+
+<script>
+    window.TG = { auth: {{ m3u_option|tojson }}, blocked: {{ block_downloads|tojson }} };
+
+    function setPerRow(n, skipSave) {
+        var box = document.getElementById('items');
+        if (!box) return;
+        if (n) {
+            box.dataset.cols = n;
+            box.style.setProperty('--cols', n);
+            box.style.setProperty('--cols-sm', Math.min(n, 2));
+        } else {
+            delete box.dataset.cols;
+            box.style.removeProperty('--cols');
+            box.style.removeProperty('--cols-sm');
+        }
+        document.querySelectorAll('.per-row-btn').forEach(function (b) {
+            var on = Number(b.dataset.n) === n;
+            b.classList.toggle('is-active', on);
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        if (!skipSave) { try { localStorage.setItem('tgPerRow', String(n)); } catch (e) {} }
+    }
+    (function () {
+        var n = 0;
+        try { n = parseInt(localStorage.getItem('tgPerRow') || '0', 10) || 0; } catch (e) {}
+        setPerRow(n >= 1 && n <= 6 ? n : 0, true);
+    })();
+
+    (function () {
+        var btn = document.getElementById('filters-btn'), panel = document.getElementById('filters-panel');
+        if (!btn || !panel) return;
+        btn.addEventListener('click', function () {
+            panel.hidden = !panel.hidden;
+            btn.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
+        });
+    })();
+
+    (function () {
+        var t = document.getElementById('hide-text-toggle');
+        if (!t) return;
+        var saved = null;
+        try { saved = localStorage.getItem('tgHideText'); } catch (e) {}
+        t.checked = saved !== '0';  // on by default
+        t.addEventListener('change', function () {
+            try { localStorage.setItem('tgHideText', t.checked ? '1' : '0'); } catch (e) {}
+            applyView();
+        });
+    })();
+
+    function applyView() {
+        var box = document.getElementById('items');
+        if (!box) return;
+        var minSize = (parseFloat(document.getElementById('f-size').value) || 0) * 1048576;
+        var minDur = (parseFloat(document.getElementById('f-dur').value) || 0) * 60;
+        var sort = document.getElementById('f-sort').value;
+        var hideText = document.getElementById('hide-text-toggle').checked;
+        var cards = Array.prototype.slice.call(box.querySelectorAll('.item-card'));
+        var shown = 0;
+        cards.forEach(function (c) {
+            var ok = Number(c.dataset.size) >= minSize && Number(c.dataset.duration) >= minDur
+                && (!hideText || c.dataset.visual === '1');
+            c.style.display = ok ? '' : 'none';
+            if (ok) shown++;
+        });
+        var keys = { 'date': 'date', 'size': 'size', 'dur': 'duration' };
+        var parts = sort.split('-');
+        cards.sort(function (a, b) {
+            if (sort === 'default') return Number(a.dataset.idx) - Number(b.dataset.idx);
+            var k = keys[parts[0]], d = parts[1] === 'asc' ? 1 : -1;
+            return (Number(a.dataset[k]) - Number(b.dataset[k])) * d;
+        });
+        cards.forEach(function (c) { box.appendChild(c); });
+        document.getElementById('shown-count').textContent = shown;
+        var total = document.getElementById('total-count');
+        if (total) total.textContent = cards.length;
+    }
+</script>
+
+<div class="ui-pager">
+    {% if prev_page %}
+    <a title="Previous page" class="ui-btn" href="{{prev_page.url}}">&larr; Page {{prev_page.no}}</a>
+    {% endif %}
+    <span class="ui-btn ui-btn-primary" style="cursor:default">Page {{cur_page}}</span>
+    {% if next_page %}
+    <a title="Next page" class="ui-btn" href="{{next_page.url}}">Page {{next_page.no}} &rarr;</a>
+    {% endif %}
+</div>
+
+{% include '_browse_ui.html' %}
+<script>
+    {% include "./js/browse.js" %}
+</script>
+
+{% else %}
+
+<p class="my-10 text-center text-2xl ui-muted">
+    No message to display!
+</p>
+
+{% endif %}
+
+</div>
+
+{% include 'footer.html' %}

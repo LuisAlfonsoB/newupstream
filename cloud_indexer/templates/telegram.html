@@ -1,0 +1,83 @@
+{% include 'header.html' %}
+
+{% set input = "w-full px-2 py-2 border rounded text-black" %}
+{% set card = "mx-2 my-4 p-4 border rounded border-gray-400 dark:border-gray-600" %}
+{% set btn = "px-3 py-2 rounded text-white bg-green-500 hover:bg-green-600" %}
+
+<div class="mx-auto max-w-xl">
+    <h1 class="mx-2 mt-2 text-2xl font-bold text-green-400">Telegram account</h1>
+
+    {% if message %}
+    <div class="mx-2 mt-3 p-2 rounded border border-l-4 {% if message_kind == 'error' %}border-red-500 text-red-500{% else %}border-green-500 text-green-600 dark:text-green-400{% endif %}">{{ message }}</div>
+    {% endif %}
+    {% if notice %}
+    <div class="mx-2 mt-3 p-2 rounded border border-l-4 border-yellow-500 text-yellow-700 dark:text-yellow-400">{{ notice }}</div>
+    {% endif %}
+
+    {% if not enabled %}
+    <section class="{{ card }}">
+        <p class="mb-2">Signing in from the web is turned off because this site has no password.</p>
+        <p class="text-sm opacity-80">Anyone who could open the page could otherwise sign in with their account, or sign yours out.
+            Set <code>TGINDEX_USERNAME</code> and <code>TGINDEX_PASSWORD</code> and restart, or provide a <code>SESSION_STRING</code>.</p>
+    </section>
+
+    {% elif stage == STAGES.ready %}
+    <section class="{{ card }}">
+        <p class="mb-1">Signed in as <strong>{{ label }}</strong>.</p>
+        <p class="text-sm mb-3 opacity-80">
+            {% if source == 'env' %}Using the <code>SESSION_STRING</code> from the environment.
+            {% elif source == 'saved' or source == 'web' %}This login is saved on the server, so restarts keep you signed in.{% endif %}
+        </p>
+        {% if persist_error %}
+        <p class="text-sm mb-3 text-yellow-700 dark:text-yellow-400">The login could not be saved ({{ persist_error }}); you will need to sign in again after a restart. Point <code>SESSION_FILE</code> at a writable path.</p>
+        {% endif %}
+        <div class="flex flex-wrap gap-2">
+            <a href="/settings" class="{{ btn }}">Choose sources</a>
+            <a href="/" class="px-3 py-2 rounded border border-gray-400">Open index</a>
+            {% if can_sign_out %}
+            <form action="/telegram/signout" method="POST" onsubmit="return confirm('Sign out? This also ends this session on Telegram.');">
+                <button type="submit" class="px-3 py-2 rounded text-white bg-red-500 hover:bg-red-600">Sign out</button>
+            </form>
+            {% endif %}
+        </div>
+    </section>
+
+    {% elif stage == STAGES.code %}
+    <section class="{{ card }}">
+        <h2 class="text-xl font-bold mb-1">Enter the code</h2>
+        <p class="text-sm mb-3 opacity-80">Telegram sent a code to the account with number {{ phone }}. It usually arrives as a message in the Telegram app.</p>
+        <form action="/telegram/code" method="POST" class="space-y-3">
+            <input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="12345" required autofocus class="{{ input }}">
+            <button type="submit" class="{{ btn }}">Sign in</button>
+        </form>
+        <form action="/telegram/restart" method="POST" class="mt-3">
+            <button type="submit" class="text-sm underline text-blue-500 dark:text-yellow-400">Use a different number / get a new code</button>
+        </form>
+    </section>
+
+    {% elif stage == STAGES.password %}
+    <section class="{{ card }}">
+        <h2 class="text-xl font-bold mb-1">Two-step verification</h2>
+        <p class="text-sm mb-3 opacity-80">This account has a password. Enter it to finish signing in.</p>
+        <form action="/telegram/password" method="POST" class="space-y-3">
+            <input name="password" type="password" autocomplete="current-password" required autofocus class="{{ input }}">
+            <button type="submit" class="{{ btn }}">Sign in</button>
+        </form>
+        <form action="/telegram/restart" method="POST" class="mt-3">
+            <button type="submit" class="text-sm underline text-blue-500 dark:text-yellow-400">Start over</button>
+        </form>
+    </section>
+
+    {% else %}
+    <section class="{{ card }}">
+        <h2 class="text-xl font-bold mb-1">Sign in to Telegram</h2>
+        <p class="text-sm mb-3 opacity-80">Enter your phone number with the country code. Telegram sends you a code; no session string needed.</p>
+        <form action="/telegram/phone" method="POST" class="space-y-3">
+            <input name="phone" type="tel" autocomplete="tel" placeholder="+573001234567" required autofocus class="{{ input }}">
+            <button type="submit" class="{{ btn }}">Send code</button>
+        </form>
+    </section>
+    {% endif %}
+</div>
+
+{% include 'footer.html' %}

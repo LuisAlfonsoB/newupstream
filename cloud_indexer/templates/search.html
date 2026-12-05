@@ -1,0 +1,68 @@
+{% include 'header.html' %} {% from '_cards.html' import cards %} {% block javascript %}
+<script type="text/javascript">
+    {% include "./js/filesaver.min.js" %}
+    {% include "./js/playlist.js" %}
+
+</script>
+{% endblock %}
+
+<div class="mx-auto max-w-screen-xl px-3">
+
+<div class="ui-hero">
+    <a class="ui-hero-title" href="/">All sources</a>
+    <form action="/search" style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:center">
+        <div class="ui-search">
+            <input name="search" id="search" value="{{search}}" type="text" placeholder="Search all sources  ( / )" autocomplete="off" autofocus>
+            <button title="Search all sources" aria-label="Search all sources">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+            </button>
+        </div>
+    </form>
+</div>
+
+{% if not search %}
+    <p class="my-10 text-center ui-muted">Type something to search all {{searched}} source{{ '' if searched == 1 else 's' }} at once.</p>
+{% elif not groups %}
+    <p class="my-10 text-center ui-muted">Nothing found for &ldquo;{{search}}&rdquo; in {{searched}} source{{ '' if searched == 1 else 's' }}.</p>
+{% else %}
+    <div class="ui-toolbar">
+        <span class="ui-muted">Results for &ldquo;{{search}}&rdquo; in {{groups|length}} of {{searched}} source{{ '' if searched == 1 else 's' }}</span>
+        <span class="grow"></span>
+        <label class="ui-switch" title="Pick several cards to make a playlist or ZIP (S)"><input type="checkbox" id="select-toggle"> Select</label>
+    </div>
+
+    {% for g in groups %}
+    <section style="margin-bottom:2rem">
+        <div class="ui-toolbar">
+            <a class="ui-hero-title" style="font-size:1.15rem" href="/{{g.alias}}">
+                <img src="/{{g.alias}}/logo" loading="lazy" alt="" style="width:2.25rem;height:2.25rem">
+                <span>{{g.title}}</span>
+            </a>
+            {% if g.failed %}
+                <span class="ui-muted">Couldn&rsquo;t be searched right now.</span>
+            {% else %}
+                <span class="ui-muted">{{g.total}} result{{ '' if g.total == 1 else 's' }}</span>
+                <span class="grow"></span>
+                <a class="ui-btn" href="{{g.view_all}}">{% if g.more %}View all {{g.total}}{% else %}Open in source{% endif %} &rarr;</a>
+            {% endif %}
+        </div>
+        {% if g.results %}
+        <div class="ui-grid">
+            {{ cards(g.results, block_downloads, m3u_option) }}
+        </div>
+        {% endif %}
+    </section>
+    {% endfor %}
+
+    <script>window.TG = { auth: {{ m3u_option|tojson }}, blocked: {{ block_downloads|tojson }}, infinite: false };</script>
+    {% include '_browse_ui.html' %}
+    <script>
+        {% include "./js/browse.js" %}
+    </script>
+{% endif %}
+
+</div>
+
+{% include 'footer.html' %}

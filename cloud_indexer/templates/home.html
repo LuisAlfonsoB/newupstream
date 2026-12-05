@@ -1,0 +1,261 @@
+{% include 'header.html' %}
+
+<style>
+    /* Columns come from the user config (never more than the configured number). */
+    .src-grid { display: grid; gap: 1rem; grid-template-columns: repeat({{ grid.base }}, minmax(0, 1fr)); }
+    @media (min-width: 640px)  { .src-grid { grid-template-columns: repeat({{ grid.sm }}, minmax(0, 1fr)); } }
+    @media (min-width: 768px)  { .src-grid { grid-template-columns: repeat({{ grid.md }}, minmax(0, 1fr)); } }
+    @media (min-width: 1024px) { .src-grid { grid-template-columns: repeat({{ grid.lg }}, minmax(0, 1fr)); } }
+    .src-remove { position: absolute; top: 4px; right: 4px; z-index: 5; width: 28px; height: 28px; line-height: 26px;
+        border-radius: 9999px; border: 0; background: #dc2626; color: #fff; font-size: 20px; font-weight: 700; cursor: pointer; }
+    .src-remove:hover { background: #991b1b; }
+    .ui-src { padding: .85rem; text-align: center; text-decoration: none; color: inherit; }
+    .ui-src img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 50%; background: var(--surface-2); display: block; }
+    .ui-src-name { margin-top: .65rem; font-weight: 500; font-size: .9rem; word-break: break-word; }
+    .ui-src-row { flex-direction: row; align-items: center; gap: .75rem; padding: .6rem .8rem; text-decoration: none; color: inherit; }
+    .ui-src-row img { flex: none; width: 3rem; height: 3rem; border-radius: 50%; object-fit: cover; background: var(--surface-2); }
+</style>
+
+<h1 class="my-3 text-2xl md:text-3xl text-center font-bold" style="color: var(--accent)">
+    {{ heading }}
+</h1>
+
+{% if show_setup %}
+<div class="ui-panel mx-auto my-3 max-w-xl text-center">
+    <p class="mb-2">Have a saved config? Paste your GitHub Gist link to load it, or
+        <a href="/settings" class="ui-link">arrange your sources manually</a>.</p>
+    <form action="/settings/gist" method="POST" class="flex gap-2">
+        <input name="gist" type="text" placeholder="https://gist.github.com/user/..." required
+            class="ui-input flex-1 min-w-0">
+        <button type="submit" class="ui-btn ui-btn-primary">Fetch</button>
+    </form>
+</div>
+{% endif %}
+
+{% if not no_sources %}
+<form action="/search" class="mx-auto my-3" style="max-width:34rem">
+    <div class="ui-search">
+        <input name="search" type="text" placeholder="Search all sources" autocomplete="off" aria-label="Search all sources">
+        <button title="Search all sources" aria-label="Search all sources">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+        </button>
+    </div>
+</form>
+{% endif %}
+
+<div class="ui-toolbar mx-2 justify-end">
+    <span id="rearrange-status" class="ui-muted" style="margin-right:auto" role="status"></span>
+    {% if not no_sources %}
+    <label class="ui-switch">
+        <input type="checkbox" id="rearrange-toggle"> Rearrange
+    </label>
+    {% endif %}
+    <label class="ui-switch">
+        <input type="checkbox" id="edit-toggle"> Add / remove
+    </label>
+    {% if not no_sources %}
+    {% if view == 'grid' %}
+    <a href="/?view=list&all=1" class="ui-link">Show as list</a>
+    {% else %}
+    <a href="/?view=grid&all=1" class="ui-link">Show as thumbnails</a>
+    {% endif %}
+    {% endif %}
+</div>
+
+<!-- Add a source: only lists the ones that aren't indexed yet -->
+<div id="add-panel" style="display:none" class="ui-panel mx-2 flex flex-wrap items-center justify-center gap-2 text-sm">
+    {% if addable %}
+    <select id="add-select" class="ui-select max-w-full">
+        {% for a in addable %}<option value="{{a.alias}}">{{a.title}}</option>{% endfor %}
+    </select>
+    <button type="button" id="add-btn" class="ui-btn ui-btn-primary">Add</button>
+    {% else %}
+    <span>Every available source is already in the index.</span>
+    {% endif %}
+</div>
+
+{% if no_sources %}
+<p class="my-8 text-center text-xl">
+    No sources are selected. <a href="/settings" class="ui-link">Open settings</a> to pick some.
+</p>
+{% else %}
+
+
+{% if view == 'list' %}
+<ul id="src-container" class="mx-auto my-1 p-1 w-full max-w-2xl space-y-2">
+    {% for chat in chats %}
+    <li class="src-item relative" data-alias="{{chat.page_id}}">
+        <button type="button" class="src-remove" title="Remove from index" aria-label="Remove {{chat.name}}" style="display:none">&times;</button>
+        <a title="{{chat.name}}" href="/{{chat.page_id}}" class="ui-card ui-src-row">
+            {% if show_logos %}<img src="/{{chat.page_id}}/logo" loading="lazy" alt="">{% endif %}
+            <span class="flex-1 min-w-0 break-words font-medium">{{chat.name}}</span>
+        </a>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<div class="mx-auto my-1 p-1 w-full">
+    <div class="src-grid" id="src-container">
+        {% for chat in chats %}
+        <a title="{{chat.name}}" href="/{{chat.page_id}}" data-alias="{{chat.page_id}}"
+            class="src-item ui-card ui-src">
+            <button type="button" class="src-remove" title="Remove from index" aria-label="Remove {{chat.name}}" style="display:none">&times;</button>
+
+            {% if show_logos %}<img src="/{{chat.page_id}}/logo?big=1" loading="lazy" alt="">{% endif %}
+            <div class="ui-src-name">{{chat.name}}</div>
+
+        </a>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+{% if prev_page or next_page %}
+<div class="ui-pager">
+    {% if prev_page %}
+    <a title="Previous page" class="ui-btn" href="/?page={{prev_page}}&view={{view}}">&larr; Page {{prev_page}}</a>
+    {% endif %}
+    <span class="ui-btn ui-btn-primary" style="cursor:default">Page {{cur_page}}</span>
+    {% if next_page %}
+    <a title="Next page" class="ui-btn" href="/?page={{next_page}}&view={{view}}">Page {{next_page}} &rarr;</a>
+    {% endif %}
+</div>
+{% endif %}
+{% endif %}
+
+<script>
+(function () {
+    var toggle = document.getElementById('rearrange-toggle');
+    var box = document.getElementById('src-container');
+    var status = document.getElementById('rearrange-status');
+    if (!toggle || !box) return;
+    var dragged = null, startOrder = '', saveTimer = null;
+
+    function items() { return Array.prototype.slice.call(box.querySelectorAll('.src-item')); }
+    function order() { return items().map(function (el) { return el.dataset.alias; }); }
+    function say(text, bad) {
+        status.textContent = text;
+        status.style.color = bad ? '#dc2626' : '';
+        clearTimeout(saveTimer);
+        if (text && !bad) saveTimer = setTimeout(function () { status.textContent = toggle.checked ? 'Drag a source to move it.' : ''; status.style.color = ''; }, 2000);
+    }
+
+    function setMode(on) {
+        box.classList.toggle('rearranging', on);
+        items().forEach(function (el) {
+            el.draggable = on;
+            el.style.cursor = on ? 'grab' : '';
+            el.querySelectorAll('img').forEach(function (img) { img.draggable = false; });
+        });
+        say(on ? 'Drag a source to move it.' : '');
+    }
+    toggle.addEventListener('change', function () { setMode(toggle.checked); });
+    // Don't open a source by accident while rearranging.
+    box.addEventListener('click', function (e) {
+        if (toggle.checked && e.target.closest('.src-item')) e.preventDefault();
+    });
+
+    box.addEventListener('dragstart', function (e) {
+        var el = e.target.closest ? e.target.closest('.src-item') : null;
+        if (!toggle.checked || !el) { return; }
+        dragged = el; startOrder = order().join('|');
+        e.dataTransfer.effectAllowed = 'move';
+        try { e.dataTransfer.setData('text/plain', el.dataset.alias); } catch (err) {}
+        setTimeout(function () { el.style.opacity = '0.4'; }, 0);
+    });
+    box.addEventListener('dragover', function (e) {
+        if (!dragged) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        var target = e.target.closest('.src-item');
+        if (!target || target === dragged) return;
+        var r = target.getBoundingClientRect();
+        var sameRow = e.clientY >= r.top && e.clientY <= r.bottom;
+        var before = box.tagName === 'UL' ? e.clientY < r.top + r.height / 2 : (sameRow ? e.clientX < r.left + r.width / 2 : e.clientY < r.top);
+        box.insertBefore(dragged, before ? target : target.nextSibling);
+    });
+    box.addEventListener('drop', function (e) { if (dragged) e.preventDefault(); });
+    box.addEventListener('dragend', function () {
+        if (!dragged) return;
+        dragged.style.opacity = '';
+        dragged = null;
+        if (order().join('|') === startOrder) return;
+        say('Saving…');
+        fetch('/settings/reorder', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ order: order() })
+        }).then(function (r) { return r.json().catch(function () { return { ok: false }; }); })
+          .then(function (d) {
+              if (d.ok) say(d.saved === false ? 'Order applied, but could not be saved to disk.' : 'Order saved.', d.saved === false);
+              else say((d.error || 'Could not save the order.') + ' Reload the page.', true);
+          }).catch(function () { say('Could not save the order. Reload the page.', true); });
+    });
+})();
+</script>
+
+<script>
+(function () {
+    var toggle = document.getElementById('edit-toggle');
+    var panel = document.getElementById('add-panel');
+    var status = document.getElementById('rearrange-status');
+    if (!toggle) return;
+    var FLAG = 'tgEditMode';
+
+    function say(text, bad) { status.textContent = text; status.style.color = bad ? '#dc2626' : ''; }
+    function setMode(on) {
+        panel.style.display = on ? 'flex' : 'none';
+        document.querySelectorAll('.src-remove').forEach(function (b) { b.style.display = on ? '' : 'none'; });
+        try { on ? sessionStorage.setItem(FLAG, '1') : sessionStorage.removeItem(FLAG); } catch (e) {}
+    }
+    function post(url, alias) {
+        return fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ alias: alias })
+        }).then(function (r) { return r.json().catch(function () { return { ok: false }; }); });
+    }
+    function reload() { location.href = '/?all=1&view=' + (document.querySelector('ul#src-container') ? 'list' : 'grid'); }
+
+    toggle.addEventListener('change', function () { setMode(toggle.checked); });
+
+    document.addEventListener('click', function (e) {
+        if (!toggle.checked) return;
+        var rm = e.target.closest ? e.target.closest('.src-remove') : null;
+        var item = e.target.closest ? e.target.closest('.src-item') : null;
+        if (item) e.preventDefault();          // never open a source while editing
+        if (!rm) return;
+        e.stopPropagation();
+        var alias = item.dataset.alias;
+        say('Removing…');
+        post('/settings/remove', alias).then(function (d) {
+            if (!d.ok) { say(d.error || 'Could not remove it.', true); return; }
+            try { sessionStorage.setItem('tgEditMsg', 'Removed "' + d.title + '". You can add it back from the list.'); } catch (e) {}
+            reload();
+        }).catch(function () { say('Could not remove it. Reload the page.', true); });
+    }, true);
+
+    var addBtn = document.getElementById('add-btn');
+    if (addBtn) addBtn.addEventListener('click', function () {
+        var sel = document.getElementById('add-select');
+        if (!sel.value) return;
+        say('Adding…');
+        post('/settings/add', sel.value).then(function (d) {
+            if (!d.ok) { say(d.error || 'Could not add it.', true); return; }
+            try { sessionStorage.setItem('tgEditMsg', 'Added "' + d.title + '" at the end.'); } catch (e) {}
+            reload();
+        }).catch(function () { say('Could not add it. Reload the page.', true); });
+    });
+
+    // After a reload caused by add/remove, keep edit mode on and show what happened.
+    try {
+        if (sessionStorage.getItem(FLAG)) { toggle.checked = true; setMode(true); }
+        var msg = sessionStorage.getItem('tgEditMsg');
+        if (msg) { say(msg); sessionStorage.removeItem('tgEditMsg'); }
+    } catch (e) {}
+})();
+</script>
+
+{% include 'footer.html' %}
