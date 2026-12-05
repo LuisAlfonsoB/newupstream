@@ -15,6 +15,7 @@ from ..core.config_manager import Config
 from ..helper.ext_utils.bot_utils import new_task, arg_parser, get_size_bytes
 from ..helper.ext_utils.status_utils import get_readable_file_size
 from ..helper.ext_utils.db_handler import database
+from ..helper.ext_utils.rss_gist import save_rss_to_gist
 from ..helper.ext_utils.exceptions import RssShutdownException
 from ..helper.ext_utils.help_messages import RSS_HELP_MESSAGE
 from ..helper.telegram_helper.button_build import ButtonMaker
@@ -201,6 +202,7 @@ async def rss_sub(_, message, pre_event):
             await send_message(message, str(e))
     if msg:
         await database.rss_update(user_id)
+        await save_rss_to_gist()
         await send_message(message, msg)
         is_sudo = await CustomFilters.sudo("", message)
         if scheduler.state == 2:
@@ -259,12 +261,15 @@ async def rss_update(_, message, pre_event, state):
                 scheduler.start()
         if is_sudo and Config.DATABASE_URL and user_id != message.from_user.id:
             await database.rss_update(user_id)
+            await save_rss_to_gist()
         if not rss_dict[user_id]:
             async with rss_dict_lock:
                 del rss_dict[user_id]
             await database.rss_delete(user_id)
+            await save_rss_to_gist()
             if not rss_dict:
                 await database.trunc_table("rss")
+                await save_rss_to_gist()
     if updated:
         LOGGER.info(f"Rss link with Title(s): {updated} has been {state}d!")
         await send_message(
@@ -273,6 +278,7 @@ async def rss_update(_, message, pre_event, state):
         )
         if rss_dict.get(user_id):
             await database.rss_update(user_id)
+            await save_rss_to_gist()
     await update_rss_menu(pre_event)
 
 
@@ -435,6 +441,7 @@ async def rss_edit(_, message, pre_event):
                 rss_dict[user_id][title]["exf"] = exf_lists
     if updated:
         await database.rss_update(user_id)
+        await save_rss_to_gist()
     await update_rss_menu(pre_event)
 
 
@@ -447,6 +454,7 @@ async def rss_delete(_, message, pre_event):
         async with rss_dict_lock:
             del rss_dict[user]
         await database.rss_delete(user)
+        await save_rss_to_gist()
     await update_rss_menu(pre_event)
 
 
@@ -576,12 +584,14 @@ Timeout: 60 sec. Argument -c for command and arguments
             async with rss_dict_lock:
                 del rss_dict[int(data[2])]
             await database.rss_delete(int(data[2]))
+            await save_rss_to_gist()
             await update_rss_menu(query)
         elif data[1].endswith("pause"):
             async with rss_dict_lock:
                 for title in list(rss_dict[int(data[2])].keys()):
                     rss_dict[int(data[2])][title]["paused"] = True
             await database.rss_update(int(data[2]))
+            await save_rss_to_gist()
         elif data[1].endswith("resume"):
             async with rss_dict_lock:
                 for title in list(rss_dict[int(data[2])].keys()):
@@ -589,6 +599,7 @@ Timeout: 60 sec. Argument -c for command and arguments
             if scheduler.state == 2:
                 scheduler.resume()
             await database.rss_update(int(data[2]))
+            await save_rss_to_gist()
         await update_rss_menu(query)
     elif data[1].startswith("all"):
         if len(rss_dict) == 0:
@@ -599,6 +610,7 @@ Timeout: 60 sec. Argument -c for command and arguments
             async with rss_dict_lock:
                 rss_dict.clear()
             await database.trunc_table("rss")
+            await save_rss_to_gist()
             await update_rss_menu(query)
         elif data[1].endswith("pause"):
             async with rss_dict_lock:
@@ -608,6 +620,7 @@ Timeout: 60 sec. Argument -c for command and arguments
             if scheduler.running:
                 scheduler.pause()
             await database.rss_update_all()
+            await save_rss_to_gist()
         elif data[1].endswith("resume"):
             async with rss_dict_lock:
                 for user in list(rss_dict.keys()):
@@ -619,6 +632,7 @@ Timeout: 60 sec. Argument -c for command and arguments
                 add_job()
                 scheduler.start()
             await database.rss_update_all()
+            await save_rss_to_gist()
     elif data[1] == "deluser":
         if len(rss_dict) == 0:
             await query.answer(text="No subscriptions!", show_alert=True)
@@ -796,6 +810,7 @@ async def rss_monitor():
                         {"last_feed": last_link, "last_title": last_title}
                     )
                 await database.rss_update(user)
+                await save_rss_to_gist()
                 LOGGER.info(f"Feed Name: {title}")
                 LOGGER.info(f"Last item: {last_link}")
             except RssShutdownException as ex:

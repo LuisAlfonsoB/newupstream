@@ -26,8 +26,13 @@ async def main():
         update_qb_options,
         update_variables,
     )
+    from .helper.ext_utils.rss_gist import load_rss_from_gist
 
     await load_settings()
+    # Independent of DATABASE_URL - a database-free way for RSS subscriptions
+    # to survive restarts (see bot/helper/ext_utils/rss_gist.py). No-ops if
+    # RSS_GIST_ID/GITHUB_TOKEN aren't set.
+    await load_rss_from_gist()
 
     try:
         tz = timezone(Config.TIMEZONE)

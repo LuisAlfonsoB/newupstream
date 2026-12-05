@@ -26,6 +26,11 @@ class Config:
     CLOUD_INDEXER_BLOCK_DOWNLOADS = False
     CLOUD_INDEXER_RCLONE_CONFIG_URL = ""
     CLOUD_INDEXER_GIST_URL = ""
+    # Database-free RSS persistence across restarts - see
+    # bot/helper/ext_utils/rss_gist.py. Both blank = feature off, RSS still
+    # works, subscriptions just don't survive a restart (same as with no DB).
+    RSS_GIST_ID = ""
+    GITHUB_TOKEN = ""
     DEFAULT_LANG = "en"
     DATABASE_URL = ""
     DEFAULT_UPLOAD = "rc"

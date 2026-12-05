@@ -221,6 +221,15 @@ CLOUD_INDEXER_INDEX_SETTINGS = ""
 CLOUD_INDEXER_GIST_URL = ""
 CLOUD_INDEXER_RCLONE_CONFIG_URL = ""
 
+# Lets RSS subscriptions survive restarts WITHOUT running a database - a gist
+# is external storage, so unlike a local file it isn't wiped by Heroku's
+# dyno restarts (crash, redeploy, or daily cycling all wipe local disk).
+# Both blank = RSS still works, subscriptions just reset on every restart.
+# One-time setup: create a gist at https://gist.github.com with one file
+# named rss_dict.json containing "{}", then fill these in:
+RSS_GIST_ID = ""  # the id in the gist's URL
+GITHUB_TOKEN = ""  # classic personal access token with the "gist" scope
+
 SEARCH_LIMIT = 0
 SEARCH_PLUGINS = [
     "https://raw.githubusercontent.com/qbittorrent/search-plugins/master/nova3/engines/piratebay.py",
