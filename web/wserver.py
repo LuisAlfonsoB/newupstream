@@ -51,8 +51,7 @@ SERVICES = {
 # exclusively through the catch-all proxy below, so everything lives on one
 # public port. Its templates hardcode root-absolute links (href="/...", not
 # relative), so it has to own "/" itself rather than sit under a path prefix -
-# the old WZML-X landing page has been dropped in favor of cloud_indexer owning
-# the site root outright.
+# that's why the old landing page below moved to /app instead of "/".
 CLOUD_INDEXER_URL = f"http://127.0.0.1:{Config.CLOUD_INDEXER_PORT}"
 
 
@@ -273,6 +272,13 @@ async def set_aria2(gid, selected_files):
 
 
 
+
+
+@app.get("/app", response_class=HTMLResponse)
+async def homepage(request: Request):
+    # Moved off "/" so cloud_indexer (see the catch-all proxy below) can own
+    # the site root, since its own links all assume they're served from "/".
+    return templates.TemplateResponse(request, "landing.html")
 
 
 def rewrite_location(location: str, proxy_prefix: str) -> str:
