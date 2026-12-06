@@ -98,12 +98,14 @@ async def save_rss_to_gist():
                 async with session.patch(
                     f"{_API}/gists/{Config.RSS_GIST_ID}",
                     headers=_headers(),
-                    data=dumps(body),
+                    json=body,  # sets Content-Type: application/json
                 ) as resp:
                     if resp.status != 200:
                         LOGGER.error(
                             f"RSS gist save failed (HTTP {resp.status}): "
                             f"{await resp.text()}"
                         )
+                    else:
+                        LOGGER.info("RSS saved to gist.")
         except Exception as e:
             LOGGER.error(f"RSS gist save errored: {e}")
