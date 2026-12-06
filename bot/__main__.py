@@ -10,7 +10,7 @@ from time import localtime
 
 from pytz import timezone
 
-from . import LOGGER, bot_loop
+from . import LOGGER, bot_loop, rss_dict
 from .core.tg_client import TgClient
 
 
@@ -33,6 +33,15 @@ async def main():
     # to survive restarts (see bot/helper/ext_utils/rss_gist.py). No-ops if
     # RSS_GIST_ID/GITHUB_TOKEN aren't set.
     await load_rss_from_gist()
+    # rss_monitor pauses the scheduler when rss_dict is empty, and only add/edit
+    # resumes it. Feeds restored here at boot would otherwise sit unchecked
+    # until someone touched a feed, so kick the scheduler now if there are any.
+    from .modules.rss import add_job
+    from . import scheduler
+
+    if rss_dict:
+        add_job()
+        scheduler.resume()
 
     try:
         tz = timezone(Config.TIMEZONE)
