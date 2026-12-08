@@ -36,7 +36,7 @@ import shutil
 import time
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 
 from .rclone_manager import RcloneError
 
@@ -606,11 +606,8 @@ class TorrentService:
             if kind == "magnet":
                 params = lt.parse_magnet_uri(source)
             else:
-                from .restream import _check_host  # same safety checks as every other source
-
-                await _check_host(urlsplit(source).hostname or "", allow_private)
                 params = lt.add_torrent_params()
-                params.ti = lt.torrent_info(lt.bdecode(await self._download_torrent(source)))
+                params.ti = lt.torrent_info(lt.bdecode(await self._download_torrent(source, allow_private)))
             params.save_path = directory
             params.storage_mode = lt.storage_mode_t.storage_mode_sparse
             params.flags &= ~(lt.torrent_flags.paused | lt.torrent_flags.auto_managed)
@@ -697,12 +694,31 @@ class TorrentService:
                      f"{pr['down'] // 1024} KB/s · {pr['peers']} peers")
             await asyncio.sleep(0.5)
 
-    async def _download_torrent(self, url: str) -> bytes:
+    async def _download_torrent(self, url: str, allow_private: bool = False, _hop: int = 0) -> bytes:
+        """Fetch a .torrent file's bytes.
+
+        Many "get this torrent" links (``.../torrent.php?id=12345`` and the like) don't serve the
+        file directly: they 302-redirect to wherever it's actually hosted, sometimes through more
+        than one hop. aiohttp's automatic redirect-following is deliberately not used here, because
+        that would let a redirect send us to an internal address without going through
+        ``_check_host`` first. Instead each hop's target is checked exactly the same way the
+        original URL is, before it's followed.
+        """
         import aiohttp
 
+        from .restream import DEFAULT_UA, _check_host  # same safety checks/UA as every other source
+
+        if _hop > 5:
+            raise TorrentError("Too many redirects while fetching the .torrent file.")
+        await _check_host(urlsplit(url).hostname or "", allow_private)
         try:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as s:
-                async with s.get(url, allow_redirects=False) as r:
+                async with s.get(url, allow_redirects=False, headers={"User-Agent": DEFAULT_UA}) as r:
+                    if r.status in (301, 302, 303, 307, 308):
+                        location = r.headers.get("Location")
+                        if not location:
+                            raise TorrentError(f"The .torrent link answered {r.status} with no address to follow.")
+                        return await self._download_torrent(urljoin(url, location), allow_private, _hop + 1)
                     if r.status != 200:
                         raise TorrentError(f"The .torrent link answered {r.status}.")
                     data = await r.content.read(MAX_TORRENT_FILE + 1)
