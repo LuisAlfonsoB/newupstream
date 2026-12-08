@@ -48,6 +48,9 @@ CHUNK = 256 * 1024  # bytes handed to the HTTP response at a time
 DEADLINE_PIECES = 12  # the next N pieces get time-critical (sequential) treatment
 MAX_TORRENT_FILE = 8 * MB
 PUNCH_BLOCK = 4096
+MAX_REDIRECTS = 8
+# Many trackers refuse clients that don't look like a browser.
+TORRENT_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
 
 
 class TorrentError(RcloneError):
@@ -87,6 +90,25 @@ def check_source(text: Any) -> Tuple[str, str]:
     if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
         raise TorrentError("Use a magnet: link or an http(s):// link to a .torrent file.")
     return "url", text
+
+
+def may_be_torrent_link(url: str) -> bool:
+    """Is a web link worth checking for a .torrent? (e.g. .../torrent.php?id=1, .../download.php?id=1)
+
+    Deliberately narrow: other stream links aren't requested twice, as some work only once.
+    """
+    parts = urlsplit(url)
+    if parts.scheme.lower() not in ("http", "https"):
+        return False
+    path = parts.path.lower()
+    if path.endswith(VIDEO_EXT + (".m3u8", ".mpd")):
+        return False
+    return "torrent" in path or path.rsplit("/", 1)[-1] in ("download.php", "dl.php")
+
+
+def looks_like_torrent(data: bytes) -> bool:
+    """A .torrent is a bencoded dictionary with an "info" entry, whatever its link looks like."""
+    return data[:1] == b"d" and b"4:infod" in data
 
 
 def magnet_label(text: str) -> str:
@@ -483,6 +505,55 @@ class LibtorrentBackend:
             log.exception("remove_torrent")
 
 
+# ----------------------------------------------------------------- fetching ---
+
+
+async def fetch_torrent(url: str, allow_private: bool = False,
+                        headers_for: Callable[[str], Dict[str, str]] = lambda u: {}) -> Tuple[str, Any]:
+    """Get what a web link points to: ``("data", bytes)`` of a .torrent, or ``("magnet", link)``.
+
+    Redirects are followed one by one, so every address passes the same safety check and
+    ``headers_for`` decides what each one receives. Site cookies set on the way are kept.
+    """
+    import aiohttp
+
+    from .restream import _check_host  # same safety checks as every other source
+
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=45)) as s:
+            for _ in range(MAX_REDIRECTS + 1):
+                await _check_host(urlsplit(url).hostname or "", allow_private)
+                headers = {"User-Agent": TORRENT_UA, "Accept": "application/x-bittorrent,*/*", **headers_for(url)}
+                async with s.get(url, headers=headers, allow_redirects=False) as r:
+                    if r.status in (301, 302, 303, 307, 308):
+                        target = r.headers.get("Location", "").strip()
+                        if target.lower().startswith("magnet:"):
+                            return check_source(target)
+                        url = urljoin(url, target)
+                        if not target or urlsplit(url).scheme.lower() not in ("http", "https"):
+                            raise TorrentError("The torrent link redirects to an address that can't be used.")
+                        continue
+                    if r.status != 200:
+                        raise TorrentError(f"The torrent link answered {r.status}.")
+                    data = bytearray()
+                    async for chunk in r.content.iter_chunked(64 * 1024):
+                        data += chunk
+                        if data[:1] != b"d":
+                            break  # not bencoded: don't keep reading (it could be an endless stream)
+                        if len(data) > MAX_TORRENT_FILE:
+                            raise TorrentError("That .torrent file is too big.")
+                    body = bytes(data)
+                    if looks_like_torrent(body):
+                        return "data", body
+                    if body.lstrip()[:8].lower() == b"magnet:?":
+                        return check_source(body.decode("utf-8", "replace").strip())
+                    raise TorrentError("That link didn't return a .torrent file. The site may need you to log in: "
+                                       "save its cookies in the Restream tab and try again.")
+            raise TorrentError("The torrent link redirects too many times.")
+    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+        raise TorrentError("Couldn't download the .torrent file.")
+
+
 # ---------------------------------------------------------------- service ---
 
 
@@ -584,7 +655,8 @@ class TorrentService:
     # -- opening a torrent
     async def open(self, source: str, name_filter: str = "", *, progress: Callable[[str], None] = lambda s: None,
                    should_stop: Callable[[], bool] = lambda: False, allow_private: bool = False,
-                   full: bool = False) -> TorrentSession:
+                   full: bool = False, headers_for: Callable[[str], Dict[str, str]] = lambda u: {},
+                   fetched: Optional[Tuple[str, Any]] = None) -> TorrentSession:
         kind, source = check_source(source)
         if len([s for s in self.sessions.values() if not s.closed]) + self._opening >= self.cfg.max_sessions:
             raise TorrentError(f"{self.cfg.max_sessions} torrents are already streaming.", 409)
@@ -603,11 +675,21 @@ class TorrentService:
         sess: Optional[TorrentSession] = None
         self._opening += 1
         try:
-            if kind == "magnet":
+            data = None
+            if kind == "url":
+                kind, found = fetched or await fetch_torrent(source, allow_private, headers_for)
+                if kind == "magnet":
+                    source = found
+                else:
+                    data = found
+            if data is None:
                 params = lt.parse_magnet_uri(source)
             else:
                 params = lt.add_torrent_params()
-                params.ti = lt.torrent_info(lt.bdecode(await self._download_torrent(source, allow_private)))
+                try:
+                    params.ti = lt.torrent_info(lt.bdecode(data))
+                except Exception:
+                    raise TorrentError("That .torrent file is damaged or not supported.")
             params.save_path = directory
             params.storage_mode = lt.storage_mode_t.storage_mode_sparse
             params.flags &= ~(lt.torrent_flags.paused | lt.torrent_flags.auto_managed)
@@ -693,40 +775,6 @@ class TorrentService:
             progress(f"Downloading the whole torrent… {pct:.1f}% · {pr['done'] // MB} of {pr['total'] // MB} MB · "
                      f"{pr['down'] // 1024} KB/s · {pr['peers']} peers")
             await asyncio.sleep(0.5)
-
-    async def _download_torrent(self, url: str, allow_private: bool = False, _hop: int = 0) -> bytes:
-        """Fetch a .torrent file's bytes.
-
-        Many "get this torrent" links (``.../torrent.php?id=12345`` and the like) don't serve the
-        file directly: they 302-redirect to wherever it's actually hosted, sometimes through more
-        than one hop. aiohttp's automatic redirect-following is deliberately not used here, because
-        that would let a redirect send us to an internal address without going through
-        ``_check_host`` first. Instead each hop's target is checked exactly the same way the
-        original URL is, before it's followed.
-        """
-        import aiohttp
-
-        from .restream import DEFAULT_UA, _check_host  # same safety checks/UA as every other source
-
-        if _hop > 5:
-            raise TorrentError("Too many redirects while fetching the .torrent file.")
-        await _check_host(urlsplit(url).hostname or "", allow_private)
-        try:
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as s:
-                async with s.get(url, allow_redirects=False, headers={"User-Agent": DEFAULT_UA}) as r:
-                    if r.status in (301, 302, 303, 307, 308):
-                        location = r.headers.get("Location")
-                        if not location:
-                            raise TorrentError(f"The .torrent link answered {r.status} with no address to follow.")
-                        return await self._download_torrent(urljoin(url, location), allow_private, _hop + 1)
-                    if r.status != 200:
-                        raise TorrentError(f"The .torrent link answered {r.status}.")
-                    data = await r.content.read(MAX_TORRENT_FILE + 1)
-        except aiohttp.ClientError:
-            raise TorrentError("Couldn't download the .torrent file.")
-        if len(data) > MAX_TORRENT_FILE:
-            raise TorrentError("That .torrent file is too big.")
-        return data
 
     async def release(self, sess: TorrentSession) -> None:
         self.sessions.pop(sess.token, None)
