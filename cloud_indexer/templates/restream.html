@@ -178,7 +178,7 @@ $('rs-showkey').onclick = () => { const k = $('rs-key'), show = k.type === 'pass
 // ---- source kind
 function kindChanged() {
   const k = $('rs-kind').value, cloud = k === 'rclone', tor = k === 'torrent';
-  $('rs-source').placeholder = tor ? 'magnet:?xt=urn:btih:...  or  https://site/file.torrent' : cloud ? 'remote:folder/video.mp4' : 'https://example.com/live/stream.m3u8';
+  $('rs-source').placeholder = tor ? 'magnet:?xt=urn:btih:...  or  https://site/torrent.php?id=123' : cloud ? 'remote:folder/video.mp4' : 'https://example.com/live/stream.m3u8';
   $('rs-source-help').textContent = tor ? ($('rs-full').checked ? 'The whole torrent is downloaded first, then restreamed while it seeds. Everything is deleted when the stream ends.' : 'Streamed while it downloads, in order. Nothing is kept: parts already sent are deleted, so a small disk is enough.') : cloud ? 'The file is read straight from your cloud through rclone (see the Rclone tab). Tip: open a video there and press Restream.' : 'HLS (.m3u8), DASH, direct video files, rtmp://, rtsp:// or srt:// links.';
   $('rs-adv').hidden = cloud || tor;
   $('rs-web').hidden = cloud || tor;
