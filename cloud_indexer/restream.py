@@ -467,7 +467,7 @@ class RestreamManager:
                 break
         except Exception as e:  # never leave a task "live" because of a bug
             log.exception("restream task crashed")
-            t.status, t.stage, t.error = "failed", "Failed.", f"Internal error ({type(e).__name__})."
+            t.status, t.stage, t.error = "failed", "Failed.", f"Internal error ({type(e).__name__}): {t.mask(str(e))[:300]}"
         finally:
             if t.torrent and self.torrents:
                 await self.torrents.release(t.torrent)  # deletes everything it downloaded
