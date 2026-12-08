@@ -25,7 +25,8 @@ from urllib.parse import urlsplit
 
 from .rclone_manager import RcloneError, _child_env
 from .restream_cookies import CookieStore, ffmpeg_cookie_arg
-from .torrent_stream import TorrentError, TorrentService, TorrentSession, check_source, magnet_label
+from .torrent_stream import (TorrentError, TorrentService, TorrentSession, check_source, fetch_torrent,
+                             magnet_label, may_be_torrent_link)
 
 log = logging.getLogger(__name__)
 
@@ -260,6 +261,23 @@ class RestreamManager:
 
     # ------------------------------------------------------------- start ---
 
+    def _torrent_headers(self, body: Dict[str, Any]):
+        """What to send when downloading a .torrent: saved cookies for that site, plus typed headers
+        (only to the site of the original link, never to wherever it redirects)."""
+        typed = parse_headers(body.get("headers"))
+        host = urlsplit(str(body.get("source") or "").strip()).hostname
+
+        def headers_for(url: str) -> Dict[str, str]:
+            out: Dict[str, str] = {}
+            matched = self.cookies.for_url(url) if self.cookies else []
+            if matched:
+                out["Cookie"] = "; ".join(f"{c.name}={c.value}" for c in matched)
+            if urlsplit(url).hostname == host:
+                out.update(typed)
+            return out
+
+        return headers_for
+
     async def start(self, body: Dict[str, Any]) -> Task:
         if not self.available:
             raise RestreamError("ffmpeg is not installed on the server. Use the provided Dockerfile.", 500)
@@ -273,6 +291,19 @@ class RestreamManager:
         headers: Dict[str, str] = {}
         cookie_arg, proxy, matched, from_browser = "", "", [], False
         torrent_req: Optional[tuple] = None
+        source = str(body.get("source") or "").strip()
+        fetched: Optional[tuple] = None  # a .torrent already downloaded while recognising the link
+        not_torrent = ""
+        if kind == "url" and self.torrents is not None and self.torrents.available:
+            if source.lower().startswith("magnet:"):
+                kind = "torrent"
+            elif may_be_torrent_link(source):
+                try:
+                    fetched = await fetch_torrent(source, self.allow_private, self._torrent_headers(body))
+                    kind = "torrent"
+                except TorrentError as e:
+                    not_torrent = e.message  # carry on as an ordinary stream link, but say why
+
         if kind == "torrent":
             if self.torrents is None or not self.torrents.available:
                 raise RestreamError("Torrent support isn't installed on the server (pip install libtorrent).", 500)
@@ -285,7 +316,7 @@ class RestreamManager:
             src = ""  # the loopback URL is created in _run once the torrent's file list is known
             label = magnet_label(tsrc) if tkind == "magnet" else mask_url(tsrc)
             secrets_list = [(tsrc, label)]
-            torrent_req = (tsrc, flt, full)
+            torrent_req = (tsrc, flt, full, self._torrent_headers(body), fetched)
         elif kind == "rclone":
             if self.rclone is None:
                 raise RestreamError("Rclone isn't available.")
@@ -344,6 +375,8 @@ class RestreamManager:
                             "No saved cookie matches this site's address, so none are sent.")
         if proxy:
             task.log.append(f"Fetching the source through the proxy {mask_url(proxy)}.")
+        if not_torrent:
+            task.log.append(f"Not opened as a torrent: {not_torrent}")
         self.tasks[task.id] = task
         while len(self.tasks) > KEEP_FINISHED + len(self.active()):
             oldest = next((i for i, t in self.tasks.items() if t.status not in ("starting", "live", "retrying")), None)
@@ -397,7 +430,7 @@ class RestreamManager:
                     t.torrent = await self.torrents.open(
                         torrent_req[0], torrent_req[1], should_stop=lambda: t.stop_requested,
                         progress=lambda s: setattr(t, "stage", s), allow_private=self.allow_private,
-                        full=torrent_req[2])
+                        full=torrent_req[2], headers_for=torrent_req[3], fetched=torrent_req[4])
                 except TorrentError as e:
                     if t.stop_requested:
                         t.status, t.stage = "stopped", "Stopped."
